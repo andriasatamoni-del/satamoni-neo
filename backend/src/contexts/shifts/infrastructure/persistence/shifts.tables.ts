@@ -1,10 +1,9 @@
-// Drizzle table definitions for the shifts tables.
-// Column keys keep the database's snake_case names, so query rows have the same shape the API has always returned.
-// Triggers and functions are not modelled here; they live in the SQL migrations under backend/drizzle/.
 import { pgTable, text, timestamp, check, uuid, integer, numeric, foreignKey, uniqueIndex, index, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
 import { users } from "../../../identity-access/infrastructure/persistence/identity-access.tables";
+import { payrollAdjustments } from "../../../hr-payroll/infrastructure/persistence/hr-payroll.tables";
+import { purchases } from "../../../purchases/infrastructure/persistence/purchases.tables";
 
 export const cashDrawerEntries = pgTable("cash_drawer_entries", {
   id: uuid().primaryKey().notNull(),
@@ -69,6 +68,14 @@ export const cashierShifts = pgTable("cashier_shifts", {
   updated_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
   cash_expenses_total: numeric().default('0').notNull().$type<number>(),
   cash_purchases_total: numeric().default('0').notNull().$type<number>(),
+  reconciliation_status: text().default('PENDING').notNull(),
+  reconciled_by: uuid(),
+  reconciled_at: timestamp({ withTimezone: true, mode: "date" }),
+  reconciliation_notes: text(),
+  shortage_amount: numeric().default('0').notNull().$type<number>(),
+  shortage_adjustment_id: uuid(),
+  shortage_resolution: text(),
+  shortage_purchase_id: uuid(),
 }, (table) => [
   uniqueIndex("idx_cashier_shifts_one_active_per_user").using("btree", table.user_id.asc().nullsLast()).where(sql`(status = 'ACTIVE'::text)`),
   index("idx_cashier_shifts_branch_opened_at").using("btree", table.branch_id.asc().nullsLast(), table.opened_at.desc().nullsFirst()),
@@ -92,6 +99,25 @@ export const cashierShifts = pgTable("cashier_shifts", {
       foreignColumns: [users.id],
       name: "cashier_shifts_variance_reviewed_by_fkey"
     }),
+  index("idx_cashier_shifts_branch_reconciliation").using("btree", table.branch_id.asc().nullsLast(), table.reconciliation_status.asc().nullsLast()),
+  foreignKey({
+      columns: [table.reconciled_by],
+      foreignColumns: [users.id],
+      name: "cashier_shifts_reconciled_by_fkey"
+    }),
+  foreignKey({
+      columns: [table.shortage_adjustment_id],
+      foreignColumns: [payrollAdjustments.id],
+      name: "cashier_shifts_shortage_adjustment_id_fkey"
+    }),
+  foreignKey({
+      columns: [table.shortage_purchase_id],
+      foreignColumns: [purchases.id],
+      name: "cashier_shifts_shortage_purchase_id_fkey"
+    }),
+  check("cashier_shifts_shortage_resolution_check", sql`shortage_resolution = ANY (ARRAY['CASHIER_ADVANCE'::text, 'PURCHASE'::text])`),
+  check("cashier_shifts_reconciliation_status_check", sql`reconciliation_status = ANY (ARRAY['PENDING'::text, 'RECONCILED'::text])`),
+  check("cashier_shifts_shortage_amount_check", sql`shortage_amount >= (0)::numeric`),
   check("cashier_shifts_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'CLOSED'::text, 'PENDING_REVIEW'::text])`),
   check("cashier_shifts_variance_status_check", sql`variance_status = ANY (ARRAY['NONE'::text, 'PENDING_REVIEW'::text, 'APPROVED'::text, 'ACKNOWLEDGED'::text])`),
 ]);

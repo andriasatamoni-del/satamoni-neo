@@ -26,5 +26,6 @@ import { PurchasesController } from "./api/purchases.controller";
     ListPurchasesHandler,
     GetPurchaseHandler,
   ],
+  exports: [RegisterPurchaseHandler],
 })
 export class PurchasesModule {}

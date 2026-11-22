@@ -1,0 +1,214 @@
+import "reflect-metadata";
+import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
+import { randomUUID } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import { AppModule } from "../../../src/app.module";
+import { DATABASE } from "../../../src/shared/database/database.module";
+import type { Database } from "../../../src/shared/database/database.token";
+import { branches } from "../../../src/contexts/branches/infrastructure/persistence/branches.tables";
+import { users } from "../../../src/contexts/identity-access/infrastructure/persistence/identity-access.tables";
+import { cashierShifts } from "../../../src/contexts/shifts/infrastructure/persistence/shifts.tables";
+import { orders } from "../../../src/contexts/orders/infrastructure/persistence/orders.tables";
+import { paymentMethods, payments } from "../../../src/contexts/payment-control/infrastructure/persistence/payment-control.tables";
+import { employees, payrollAdjustments } from "../../../src/contexts/hr-payroll/infrastructure/persistence/hr-payroll.tables";
+import { purchases } from "../../../src/contexts/purchases/infrastructure/persistence/purchases.tables";
+
+const ADMIN_EMAIL = "admin-shift-reconciliation-e2e@jest.test";
+const CASHIER_NAME = "كاشير-تقفيل-جست";
+
+describe("Shifts: accountant reconciliation of a closed shift", () => {
+  let app: INestApplication;
+  let db: Database;
+  let adminToken: string;
+  let adminId: string;
+  let branchId: string;
+  let cashMethodId: string;
+  let visaMethodId: string;
+  const orderIds: string[] = [];
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    db = app.get<Database>(DATABASE);
+
+    const { UserRepository } = await import("../../../src/contexts/identity-access/infrastructure/persistence/user.repository");
+    const { User } = await import("../../../src/contexts/identity-access/domain/user.aggregate");
+    const { BcryptPasswordHasher } = await import("../../../src/contexts/identity-access/infrastructure/security/bcrypt-password-hasher");
+    const { BranchRepository } = await import("../../../src/contexts/branches/infrastructure/persistence/branch.repository");
+    const { Branch } = await import("../../../src/contexts/branches/domain/branch.aggregate");
+
+    const admin = User.register({
+      name: CASHIER_NAME,
+      email: ADMIN_EMAIL,
+      passwordHash: await new BcryptPasswordHasher().hash("12345678"),
+      roles: ["admin"],
+    });
+    await new UserRepository(db).save(admin);
+    adminId = admin.id;
+    adminToken = (await request(app.getHttpServer()).post("/auth/login").send({ email: ADMIN_EMAIL, password: "12345678" })).body.token;
+
+    const branch = Branch.register({ name: "فرع تقفيل-جست" });
+    await new BranchRepository(db).save(branch);
+    branchId = branch.id;
+
+    const [cash] = await db.insert(paymentMethods).values({ name: "كاش-جست", kind: "cash" }).returning({ id: paymentMethods.id });
+    const [visa] = await db
+      .insert(paymentMethods)
+      .values({ name: "فيزا-جست", kind: "card_or_wallet", settlement_channel: "visa_pos" })
+      .returning({ id: paymentMethods.id });
+    cashMethodId = cash.id;
+    visaMethodId = visa.id;
+  });
+
+  afterAll(async () => {
+    const employeeRows = await db.select({ id: employees.id }).from(employees).where(eq(employees.user_id, adminId));
+    await db.update(cashierShifts).set({ shortage_adjustment_id: null, shortage_purchase_id: null }).where(eq(cashierShifts.branch_id, branchId));
+    await db.delete(purchases).where(eq(purchases.branch_id, branchId));
+    if (employeeRows.length) {
+      await db.delete(payrollAdjustments).where(inArray(payrollAdjustments.employee_id, employeeRows.map((row) => row.id)));
+      await db.delete(employees).where(eq(employees.user_id, adminId));
+    }
+    if (orderIds.length) {
+      await db.delete(payments).where(inArray(payments.order_id, orderIds));
+      await db.delete(orders).where(inArray(orders.id, orderIds));
+    }
+    await db.delete(paymentMethods).where(inArray(paymentMethods.id, [cashMethodId, visaMethodId]));
+    await db.delete(cashierShifts).where(eq(cashierShifts.branch_id, branchId));
+    await db.delete(branches).where(eq(branches.id, branchId));
+    await db.delete(users).where(eq(users.email, ADMIN_EMAIL));
+    await app.close();
+  });
+
+  async function placePaidOrder(total: number, methodId: string, methodKind: string, status = "completed") {
+    const orderId = randomUUID();
+    await db.insert(orders).values({ id: orderId, branch_id: branchId, order_type: "takeaway", total, subtotal: total, status, created_by: adminId });
+    await db.insert(payments).values({ order_id: orderId, branch_id: branchId, payment_method_id: methodId, method_kind: methodKind, amount: total });
+    orderIds.push(orderId);
+  }
+
+  test("lists every order with its payment, totals each method and charges the shortage to the cashier", async () => {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${adminToken}` };
+
+    const opened = await request(server).post("/shifts/open").set(auth).send({ branchId, openingCash: 50 });
+    expect(opened.status).toBe(201);
+    const shiftId = opened.body.id as string;
+
+    await placePaidOrder(100, cashMethodId, "cash");
+    await placePaidOrder(250, visaMethodId, "card_or_wallet");
+    await placePaidOrder(40, cashMethodId, "cash", "cancelled");
+
+    const early = await request(server).post(`/shifts/${shiftId}/reconcile`).set(auth).send({ shortageAmount: 0 });
+    expect(early.status).toBe(409);
+
+    const closed = await request(server).post(`/shifts/${shiftId}/close`).set(auth).send({ actualCash: 140 });
+    expect(closed.status).toBe(201);
+    if (closed.body.status === "PENDING_REVIEW") {
+      const reviewed = await request(server).post(`/shifts/${shiftId}/review`).set(auth).send({ decision: "approve" });
+      expect(reviewed.status).toBe(201);
+    }
+
+    const view = await request(server).get(`/shifts/${shiftId}/reconciliation`).set(auth);
+    expect(view.status).toBe(200);
+    expect(view.body.shift.reconciliationStatus).toBe("PENDING");
+    expect(view.body.shift.cashierName).toBe(CASHIER_NAME);
+    expect(view.body.orders).toBeUndefined();
+
+    const firstPage = await request(server).get(`/shifts/${shiftId}/orders`).query({ paginate: 1, limit: 2, offset: 0 }).set(auth);
+    expect(firstPage.status).toBe(200);
+    expect(firstPage.body.total).toBe(3);
+    expect(firstPage.body.items).toHaveLength(2);
+    const secondPage = await request(server).get(`/shifts/${shiftId}/orders`).query({ paginate: 1, limit: 2, offset: 2 }).set(auth);
+    expect(secondPage.body.items).toHaveLength(1);
+    expect(secondPage.body.items[0].status).toBe("cancelled");
+    const pagedIds = [...firstPage.body.items, ...secondPage.body.items].map((order: { orderId: string }) => order.orderId);
+    expect(new Set(pagedIds)).toEqual(new Set(orderIds));
+    expect(view.body.methodTotals).toEqual([
+      expect.objectContaining({ paymentMethodId: visaMethodId, name: "فيزا-جست", orderCount: 1, total: 250 }),
+      expect.objectContaining({ paymentMethodId: cashMethodId, name: "كاش-جست", orderCount: 1, total: 100 }),
+    ]);
+    expect(view.body.cancelledOrderCount).toBe(1);
+    expect(view.body.grandTotal).toBe(350);
+    expect(view.body.suggestedShortage).toBe(10);
+    expect(view.body.employee).toBeNull();
+
+    const noChoice = await request(server).post(`/shifts/${shiftId}/reconcile`).set(auth).send({ shortageAmount: 10 });
+    expect(noChoice.status).toBe(400);
+
+    const noEmployee = await request(server)
+      .post(`/shifts/${shiftId}/reconcile`)
+      .set(auth)
+      .send({ shortageAmount: 10, shortageResolution: "CASHIER_ADVANCE" });
+    expect(noEmployee.status).toBe(400);
+
+    const [employee] = await db.insert(employees).values({ name: "موظف كاشير-جست", user_id: adminId }).returning({ id: employees.id });
+
+    const reconciled = await request(server)
+      .post(`/shifts/${shiftId}/reconcile`)
+      .set(auth)
+      .send({ shortageAmount: 10, shortageResolution: "CASHIER_ADVANCE", notes: "عجز درج" });
+    expect(reconciled.status).toBe(201);
+    expect(reconciled.body.reconciliationStatus).toBe("RECONCILED");
+    expect(reconciled.body.shortageAmount).toBe(10);
+    expect(reconciled.body.shortageResolution).toBe("CASHIER_ADVANCE");
+    expect(reconciled.body.shortagePurchaseId).toBeNull();
+
+    const [adjustment] = await db.select().from(payrollAdjustments).where(eq(payrollAdjustments.employee_id, employee.id));
+    expect(reconciled.body.shortageAdjustmentId).toBe(adjustment.id);
+    expect(adjustment.adjustment_type).toBe("advance");
+    expect(Number(adjustment.amount)).toBe(10);
+    expect(adjustment.status).toBe("ACTIVE");
+
+    const again = await request(server).post(`/shifts/${shiftId}/reconcile`).set(auth).send({ shortageAmount: 0 });
+    expect(again.status).toBe(409);
+
+    const list = await request(server).get("/shifts").query({ branchId, reconciliationStatus: "RECONCILED" }).set(auth);
+    expect(list.status).toBe(200);
+    expect(list.body.map((shift: { id: string }) => shift.id)).toEqual([shiftId]);
+    expect(list.body[0].cashierName).toBe(CASHIER_NAME);
+  });
+
+  test("settles a shortage as a cash purchase without charging the cashier", async () => {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${adminToken}` };
+
+    const opened = await request(server).post("/shifts/open").set(auth).send({ branchId, openingCash: 50 });
+    expect(opened.status).toBe(201);
+    const shiftId = opened.body.id as string;
+
+    const closed = await request(server).post(`/shifts/${shiftId}/close`).set(auth).send({ actualCash: 35 });
+    expect(closed.status).toBe(201);
+    if (closed.body.status === "PENDING_REVIEW") {
+      await request(server).post(`/shifts/${shiftId}/review`).set(auth).send({ decision: "approve" });
+    }
+
+    const adjustmentsBefore = await db.select({ id: payrollAdjustments.id }).from(payrollAdjustments);
+
+    const noDescription = await request(server)
+      .post(`/shifts/${shiftId}/reconcile`)
+      .set(auth)
+      .send({ shortageAmount: 15, shortageResolution: "PURCHASE" });
+    expect(noDescription.status).toBe(400);
+
+    const reconciled = await request(server)
+      .post(`/shifts/${shiftId}/reconcile`)
+      .set(auth)
+      .send({ shortageAmount: 15, shortageResolution: "PURCHASE", purchaseDescription: "عيش وخضار" });
+    expect(reconciled.status).toBe(201);
+    expect(reconciled.body.shortageResolution).toBe("PURCHASE");
+    expect(reconciled.body.shortageAdjustmentId).toBeNull();
+
+    const [purchase] = await db.select().from(purchases).where(eq(purchases.id, reconciled.body.shortagePurchaseId));
+    expect(purchase.branch_id).toBe(branchId);
+    expect(purchase.category).toBe("عيش وخضار");
+    expect(Number(purchase.amount)).toBe(15);
+    expect(purchase.status).toBe("CONFIRMED");
+
+    const adjustmentsAfter = await db.select({ id: payrollAdjustments.id }).from(payrollAdjustments);
+    expect(adjustmentsAfter).toHaveLength(adjustmentsBefore.length);
+  });
+});
