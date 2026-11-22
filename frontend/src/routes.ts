@@ -101,6 +101,11 @@ export const STAFF_ROUTES = [
     nav: { label: "المحاسبة", icon: CoinsIcon },
   },
   {
+    path: "/shift-reconciliation",
+    perm: [P.SHIFTS_RECONCILE],
+    nav: { label: "تقفيل الشيفتات", icon: ClipboardIcon },
+  },
+  {
     path: "/expenses",
     hiddenFromNav: true,
     perm: [P.EXPENSES_VIEW, P.EXPENSES_CREATE_OWN_DAILY],

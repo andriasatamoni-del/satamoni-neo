@@ -1,10 +1,10 @@
 import type { CashierShift } from "../cashier-shift.aggregate";
 import type { PageRequest } from "../../../../shared/http/list-query.dto";
 
-// NEO-6: filters of the shifts list. `from`/`to` are inclusive Cairo business dates on opened_at.
 export interface ShiftListFilter {
   branchId: string;
   status?: string;
+  reconciliationStatus?: string;
   from?: string;
   to?: string;
 }

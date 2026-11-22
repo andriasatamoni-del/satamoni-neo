@@ -30,6 +30,7 @@ import { BranchDayPage } from "./pages/BranchDayPage";
 import { FinancialReportsPage } from "./pages/FinancialReportsPage";
 import { OperationalReportsPage } from "./pages/OperationalReportsPage";
 import { ExpensesPage } from "./pages/ExpensesPage";
+import { ShiftReconciliationPage } from "./pages/ShiftReconciliationPage";
 import { PurchasesPage } from "./pages/PurchasesPage";
 import { LoyaltyPage } from "./pages/LoyaltyPage";
 import { RateOrderPage } from "./pages/RateOrderPage";
@@ -55,6 +56,7 @@ const STAFF_PAGES: Record<StaffPath, ComponentType> = {
   "/delivery": DeliveryPage,
   "/branch-day": BranchDayPage,
   "/accounting": AccountingPage,
+  "/shift-reconciliation": ShiftReconciliationPage,
   "/expenses": ExpensesPage,
   "/purchases": PurchasesPage,
   "/financial-reports": FinancialReportsPage,

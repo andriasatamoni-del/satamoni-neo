@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { InvalidCashAmountError, ShiftNotActiveError, ShiftNotPendingReviewError } from "./errors";
+import {
+  InvalidCashAmountError,
+  InvalidShortageAmountError,
+  ShiftAlreadyReconciledError,
+  ShiftNotActiveError,
+  ShiftNotClosedError,
+  ShiftNotPendingReviewError,
+  ShortageResolutionRequiredError,
+} from "./errors";
 
 export const SHIFT_STATUSES = ["ACTIVE", "CLOSED", "PENDING_REVIEW"] as const;
 export type ShiftStatus = (typeof SHIFT_STATUSES)[number];
@@ -7,10 +15,12 @@ export type ShiftStatus = (typeof SHIFT_STATUSES)[number];
 export const VARIANCE_STATUSES = ["NONE", "PENDING_REVIEW", "APPROVED", "ACKNOWLEDGED"] as const;
 export type VarianceStatus = (typeof VARIANCE_STATUSES)[number];
 
-// حد اعتماد الفرق الافتراضي (بالجنيه) - فرق جوّاه بيتقفل تلقائيًا، غير كده محتاج مراجعة مدير/محاسب.
-// نفس مفهوم pos_settings.shift_variance_ack_threshold_egp في الريبو القديم بالظبط - القيمة الفعلية
-// دلوقتي بتتحقن من الـapplication layer (CloseShiftHandler بيقراها من Settings context)، الثابت هنا
-// بس fallback افتراضي (لو حد نادى close() مباشرة من غير ما يمرّر threshold، زي الاختبارات القديمة)
+export const RECONCILIATION_STATUSES = ["PENDING", "RECONCILED"] as const;
+export type ReconciliationStatus = (typeof RECONCILIATION_STATUSES)[number];
+
+export const SHORTAGE_RESOLUTIONS = ["CASHIER_ADVANCE", "PURCHASE"] as const;
+export type ShortageResolution = (typeof SHORTAGE_RESOLUTIONS)[number];
+
 export const VARIANCE_ACK_THRESHOLD_EGP = 20;
 
 export interface ShiftFinancials {
@@ -45,12 +55,16 @@ export interface CashierShiftProps {
   varianceReviewedBy: string | null;
   varianceReviewedAt: Date | null;
   varianceReviewNotes: string | null;
+  reconciliationStatus: ReconciliationStatus;
+  reconciledBy: string | null;
+  reconciledAt: Date | null;
+  reconciliationNotes: string | null;
+  shortageAmount: number;
+  shortageAdjustmentId: string | null;
+  shortageResolution: ShortageResolution | null;
+  shortagePurchaseId: string | null;
 }
 
-// CashierShift - نفس مفهوم pos_shifts في الريبو القديم، مبسّط (راجع تعليق migration 013 للتفاصيل
-// المؤجّلة). الكاش المتوقع بيتحسب في الـapplication layer (محتاج قراءة orders/payments عبر port
-// منفصل، مش مسؤولية الأجريجيت) وبيتمرّر هنا جاهز وقت القفل - الأجريجيت مسؤول بس عن قواعد الحالة
-// (مفيش قفل شيفت مقفول، مفيش مراجعة شيفت مش PENDING_REVIEW) وتصنيف الفرق
 export class CashierShift {
   private constructor(
     public readonly id: string,
@@ -83,6 +97,14 @@ export class CashierShift {
       varianceReviewedBy: null,
       varianceReviewedAt: null,
       varianceReviewNotes: null,
+      reconciliationStatus: "PENDING",
+      reconciledBy: null,
+      reconciledAt: null,
+      reconciliationNotes: null,
+      shortageAmount: 0,
+      shortageAdjustmentId: null,
+      shortageResolution: null,
+      shortagePurchaseId: null,
     });
   }
 
@@ -131,6 +153,33 @@ export class CashierShift {
     this.props.varianceReviewNotes = input.notes ?? null;
   }
 
+  assertReconcilable(shortageAmount: number, shortageResolution: ShortageResolution | null): void {
+    if (this.props.status !== "CLOSED") throw new ShiftNotClosedError();
+    if (this.props.reconciliationStatus === "RECONCILED") throw new ShiftAlreadyReconciledError();
+    if (!Number.isFinite(shortageAmount) || shortageAmount < 0) throw new InvalidShortageAmountError();
+    if (shortageAmount > 0 && !shortageResolution) throw new ShortageResolutionRequiredError();
+  }
+
+  reconcile(input: {
+    reconciledBy: string;
+    notes?: string | null;
+    shortageAmount: number;
+    shortageResolution?: ShortageResolution | null;
+    shortageAdjustmentId?: string | null;
+    shortagePurchaseId?: string | null;
+  }): void {
+    const resolution = input.shortageAmount > 0 ? input.shortageResolution ?? null : null;
+    this.assertReconcilable(input.shortageAmount, resolution);
+    this.props.reconciliationStatus = "RECONCILED";
+    this.props.reconciledBy = input.reconciledBy;
+    this.props.reconciledAt = new Date();
+    this.props.reconciliationNotes = input.notes ?? null;
+    this.props.shortageAmount = Math.round(input.shortageAmount * 100) / 100;
+    this.props.shortageResolution = resolution;
+    this.props.shortageAdjustmentId = resolution === "CASHIER_ADVANCE" ? input.shortageAdjustmentId ?? null : null;
+    this.props.shortagePurchaseId = resolution === "PURCHASE" ? input.shortagePurchaseId ?? null : null;
+  }
+
   get branchId(): string { return this.props.branchId; }
   get userId(): string { return this.props.userId; }
   get status(): ShiftStatus { return this.props.status; }
@@ -153,4 +202,12 @@ export class CashierShift {
   get varianceReviewedBy(): string | null { return this.props.varianceReviewedBy; }
   get varianceReviewedAt(): Date | null { return this.props.varianceReviewedAt; }
   get varianceReviewNotes(): string | null { return this.props.varianceReviewNotes; }
+  get reconciliationStatus(): ReconciliationStatus { return this.props.reconciliationStatus; }
+  get reconciledBy(): string | null { return this.props.reconciledBy; }
+  get reconciledAt(): Date | null { return this.props.reconciledAt; }
+  get reconciliationNotes(): string | null { return this.props.reconciliationNotes; }
+  get shortageAmount(): number { return this.props.shortageAmount; }
+  get shortageAdjustmentId(): string | null { return this.props.shortageAdjustmentId; }
+  get shortageResolution(): ShortageResolution | null { return this.props.shortageResolution; }
+  get shortagePurchaseId(): string | null { return this.props.shortagePurchaseId; }
 }

@@ -20,8 +20,12 @@ import { BranchScopeGuard, BranchScoped, BranchResource, branchScopeOf } from ".
 import { ShiftsDomainErrorFilter } from "./filters/domain-error.filter";
 import type { CashierShift } from "../domain/cashier-shift.aggregate";
 import { PERMISSION } from "../../identity-access/domain/permission";
-import { cappedPage, listResponse, splitListQuery } from "../../../shared/http/list-query.dto";
+import { ListQueryDto, cappedPage, listResponse, splitListQuery } from "../../../shared/http/list-query.dto";
 import { ListShiftsQueryDto } from "./dto/list-shifts-query.dto";
+import { ReconcileShiftDto } from "./dto/reconcile-shift.dto";
+import { ReconcileShiftHandler } from "../application/commands/reconcile-shift.handler";
+import { GetShiftReconciliationHandler, type ShiftReconciliationView } from "../application/queries/get-shift-reconciliation.handler";
+import { ListShiftOrdersHandler } from "../application/queries/list-shift-orders.handler";
 
 type Req_ = Request & { user: AuthenticatedUser };
 
@@ -36,7 +40,10 @@ export class ShiftsController {
     private readonly previewShift: PreviewShiftHandler,
     private readonly listShifts: ListShiftsHandler,
     private readonly registerCashDrawerEntry: RegisterCashDrawerEntryHandler,
-    private readonly listCashDrawerEntries: ListCashDrawerEntriesHandler
+    private readonly listCashDrawerEntries: ListCashDrawerEntriesHandler,
+    private readonly getShiftReconciliation: GetShiftReconciliationHandler,
+    private readonly reconcileShift: ReconcileShiftHandler,
+    private readonly listShiftOrders: ListShiftOrdersHandler
   ) {}
 
   @BranchScoped()
@@ -86,13 +93,52 @@ export class ShiftsController {
 
   @BranchScoped()
   @Get()
-  @RequirePermission(PERMISSION.SHIFTS_VIEW_BRANCH)
+  @RequirePermission(PERMISSION.SHIFTS_VIEW_BRANCH, PERMISSION.SHIFTS_RECONCILE)
   async list(@Query() query: ListShiftsQueryDto, @Req() req: Req_) {
     const { page, filter } = splitListQuery(query);
     const effectiveBranchId = filter.branchId || req.user.branchId;
     if (!effectiveBranchId) return listResponse([], 0, page);
-    const { shifts, total } = await this.listShifts.execute({ ...filter, branchId: effectiveBranchId }, cappedPage(query, page, 200, 200));
-    return listResponse(shifts.map(toPublicShift), total, page);
+    const { shifts, total, userNames } = await this.listShifts.execute({ ...filter, branchId: effectiveBranchId }, cappedPage(query, page, 200, 200));
+    return listResponse(
+      shifts.map((shift) => ({ ...toPublicShift(shift), cashierName: userNames.get(shift.userId) ?? null })),
+      total,
+      page
+    );
+  }
+
+  @BranchScoped()
+  @BranchResource("cashier_shifts")
+  @Get(":id/reconciliation")
+  @RequirePermission(PERMISSION.SHIFTS_RECONCILE, PERMISSION.SHIFTS_VIEW_BRANCH)
+  async reconciliation(@Param("id") id: string) {
+    return toPublicReconciliation(await this.getShiftReconciliation.execute(id));
+  }
+
+  @BranchScoped()
+  @BranchResource("cashier_shifts")
+  @Get(":id/orders")
+  @RequirePermission(PERMISSION.SHIFTS_RECONCILE, PERMISSION.SHIFTS_VIEW_BRANCH)
+  async orders(@Param("id") id: string, @Query() query: ListQueryDto) {
+    const { page } = splitListQuery(query);
+    const { orders, total } = await this.listShiftOrders.execute(id, cappedPage(query, page, 500, 500));
+    return listResponse(orders, total, page);
+  }
+
+  @BranchScoped()
+  @BranchResource("cashier_shifts")
+  @Post(":id/reconcile")
+  @RequirePermission(PERMISSION.SHIFTS_RECONCILE)
+  async reconcile(@Param("id") id: string, @Body() dto: ReconcileShiftDto, @Req() req: Req_) {
+    return toPublicShift(
+      await this.reconcileShift.execute({
+        shiftId: id,
+        shortageAmount: dto.shortageAmount,
+        shortageResolution: dto.shortageResolution ?? null,
+        purchaseDescription: dto.purchaseDescription ?? null,
+        notes: dto.notes,
+        reconciledBy: req.user.id,
+      })
+    );
   }
 
   @BranchScoped()
@@ -144,6 +190,26 @@ function toPublicShift(shift: CashierShift) {
     varianceStatus: shift.varianceStatus,
     varianceReviewedAt: shift.varianceReviewedAt,
     varianceReviewNotes: shift.varianceReviewNotes,
+    reconciliationStatus: shift.reconciliationStatus,
+    reconciledAt: shift.reconciledAt,
+    reconciliationNotes: shift.reconciliationNotes,
+    shortageAmount: shift.shortageAmount,
+    shortageAdjustmentId: shift.shortageAdjustmentId,
+    shortageResolution: shift.shortageResolution,
+    shortagePurchaseId: shift.shortagePurchaseId,
+  };
+}
+
+function toPublicReconciliation(view: ShiftReconciliationView) {
+  return {
+    shift: { ...toPublicShift(view.shift), cashierName: view.cashierName, reconciledByName: view.reconciledByName },
+    employee: view.employee,
+    methodTotals: view.summary.methodTotals,
+    countedOrderCount: view.summary.countedOrderCount,
+    cancelledOrderCount: view.summary.cancelledOrderCount,
+    grandTotal: view.summary.grandTotal,
+    drawerEntries: view.drawerEntries.map(toPublicCashDrawerEntry),
+    suggestedShortage: view.suggestedShortage,
   };
 }
 

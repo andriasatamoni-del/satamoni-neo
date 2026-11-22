@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, count, desc, eq } from "drizzle-orm";
 import { DATABASE, type Database } from "../../../../shared/database/database.token";
-import { CashierShift, type ShiftStatus, type VarianceStatus } from "../../domain/cashier-shift.aggregate";
+import { CashierShift, type ReconciliationStatus, type ShortageResolution, type ShiftStatus, type VarianceStatus } from "../../domain/cashier-shift.aggregate";
 import type { CashierShiftRepositoryPort, ShiftListFilter } from "../../domain/ports/cashier-shift-repository.port";
 import type { PageRequest } from "../../../../shared/http/list-query.dto";
 import { businessDayRangeCondition, paginate, totalOf } from "../../../../shared/database/pagination";
@@ -32,6 +32,14 @@ export class CashierShiftRepository implements CashierShiftRepositoryPort {
       variance_reviewed_by: shift.varianceReviewedBy,
       variance_reviewed_at: shift.varianceReviewedAt,
       variance_review_notes: shift.varianceReviewNotes,
+      reconciliation_status: shift.reconciliationStatus,
+      reconciled_by: shift.reconciledBy,
+      reconciled_at: shift.reconciledAt,
+      reconciliation_notes: shift.reconciliationNotes,
+      shortage_amount: shift.shortageAmount,
+      shortage_adjustment_id: shift.shortageAdjustmentId,
+      shortage_resolution: shift.shortageResolution,
+      shortage_purchase_id: shift.shortagePurchaseId,
       updated_at: new Date(),
     };
 
@@ -68,6 +76,7 @@ export class CashierShiftRepository implements CashierShiftRepositoryPort {
     const where = and(
       eq(cashierShifts.branch_id, filter.branchId),
       filter.status ? eq(cashierShifts.status, filter.status) : undefined,
+      filter.reconciliationStatus ? eq(cashierShifts.reconciliation_status, filter.reconciliationStatus) : undefined,
       businessDayRangeCondition(cashierShifts.opened_at, filter.from, filter.to)
     );
     const query = this.db.select().from(cashierShifts).where(where).orderBy(desc(cashierShifts.opened_at), desc(cashierShifts.id)).$dynamic();
@@ -99,6 +108,14 @@ export class CashierShiftRepository implements CashierShiftRepositoryPort {
       varianceReviewedBy: row.variance_reviewed_by,
       varianceReviewedAt: row.variance_reviewed_at,
       varianceReviewNotes: row.variance_review_notes,
+      reconciliationStatus: row.reconciliation_status as ReconciliationStatus,
+      reconciledBy: row.reconciled_by,
+      reconciledAt: row.reconciled_at,
+      reconciliationNotes: row.reconciliation_notes,
+      shortageAmount: Number(row.shortage_amount),
+      shortageAdjustmentId: row.shortage_adjustment_id,
+      shortageResolution: row.shortage_resolution as ShortageResolution | null,
+      shortagePurchaseId: row.shortage_purchase_id,
     });
   }
 }

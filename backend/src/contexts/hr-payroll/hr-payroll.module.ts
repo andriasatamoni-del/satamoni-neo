@@ -88,6 +88,6 @@ import { HrPayrollController } from "./api/hr-payroll.controller";
     CancelPayrollAdjustmentHandler,
     ListPayrollAdjustmentsHandler,
   ],
-  exports: [EMPLOYEE_REPOSITORY, PAYROLL_RUN_REPOSITORY],
+  exports: [EMPLOYEE_REPOSITORY, PAYROLL_RUN_REPOSITORY, RegisterPayrollAdjustmentHandler],
 })
 export class HrPayrollModule {}
