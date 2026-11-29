@@ -89,7 +89,7 @@ describe("Drizzle baseline adoption", () => {
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM kysely_migration"))).toBe(2);
     expect(await scalar(pool, "SELECT string_agg(role, ',') AS v FROM user_roles")).toBe("admin");
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM permissions"))).toBeGreaterThan(100);
-    expect(Number(await scalar(pool, "SELECT count(DISTINCT role) AS v FROM role_permissions"))).toBe(7);
+    expect(Number(await scalar(pool, "SELECT count(DISTINCT role) AS v FROM role_permissions"))).toBe(8);
   });
 
   test("a Kysely database that stopped before 058 is refused and left untouched", async () => {
