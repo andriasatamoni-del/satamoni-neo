@@ -6,6 +6,7 @@ import {
   MenuItemNameRequiredError,
   MenuItemRecipeMissingError,
   VariantNotFoundError,
+  InvalidVariantPriceError,
 } from "./errors";
 
 export const MENU_ITEM_KINDS = ["item", "addon"] as const;
@@ -80,6 +81,8 @@ export class MenuItem {
     if (this.isAddon && this.props.variants.length > 0) throw new AddonSingleVariantError();
     const label = input.label.trim();
     if (this.props.variants.some((v) => v.label === label)) throw new DuplicateVariantLabelError(label);
+    assertVariantPrice(input.price);
+    assertVariantPrice(input.talabatPrice);
     const variant: MenuItemVariant = {
       id: randomUUID(),
       label,
@@ -95,6 +98,8 @@ export class MenuItem {
   updateVariantPrice(variantId: string, price?: number, talabatPrice?: number): void {
     const variant = this.props.variants.find((v) => v.id === variantId);
     if (!variant) throw new VariantNotFoundError();
+    if (price !== undefined) assertVariantPrice(price);
+    if (talabatPrice !== undefined) assertVariantPrice(talabatPrice);
     if (price !== undefined) variant.price = price;
     if (talabatPrice !== undefined) variant.talabatPrice = talabatPrice;
   }
@@ -166,4 +171,9 @@ export class MenuItem {
   get legacyMenuItemId(): number | null { return this.props.legacyMenuItemId; }
   get createdAt(): Date { return this.props.createdAt; }
   get stationId(): string | null { return this.props.stationId; }
+}
+
+function assertVariantPrice(price: number | null): void {
+  if (price === null) return;
+  if (!Number.isFinite(price) || price < 0) throw new InvalidVariantPriceError();
 }

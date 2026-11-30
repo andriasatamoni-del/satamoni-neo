@@ -6,6 +6,7 @@ import {
   MenuItemNameRequiredError,
   MenuItemRecipeMissingError,
   VariantNotFoundError,
+  InvalidVariantPriceError,
 } from "../../../src/contexts/catalog/domain/errors";
 
 describe("MenuItem aggregate", () => {
@@ -126,6 +127,29 @@ describe("MenuItem aggregate", () => {
       expect(addon.isBest).toBe(false);
       addon.updateDetails({ isBest: true });
       expect(addon.isBest).toBe(false);
+    });
+  });
+
+  describe("size prices", () => {
+    it("rejects a negative or non-numeric price when adding a size", () => {
+      const item = MenuItem.register({ name: "بيتزا" });
+      expect(() => item.addVariant({ label: "وسط", price: -1, talabatPrice: 10 })).toThrow(InvalidVariantPriceError);
+      expect(() => item.addVariant({ label: "وسط", price: 10, talabatPrice: -0.5 })).toThrow(InvalidVariantPriceError);
+      expect(() => item.addVariant({ label: "وسط", price: Number.NaN, talabatPrice: 10 })).toThrow(InvalidVariantPriceError);
+      expect(item.variants).toHaveLength(0);
+    });
+
+    it("accepts a free size", () => {
+      const item = MenuItem.register({ name: "بيتزا" });
+      expect(item.addVariant({ label: "هدية", price: 0, talabatPrice: 0 }).price).toBe(0);
+    });
+
+    it("rejects a negative price edit and keeps the old prices", () => {
+      const item = MenuItem.register({ name: "بيتزا" });
+      const variant = item.addVariant({ label: "وسط", price: 90, talabatPrice: 100 });
+      expect(() => item.updateVariantPrice(variant.id, -90)).toThrow(InvalidVariantPriceError);
+      expect(() => item.updateVariantPrice(variant.id, 95, -1)).toThrow(InvalidVariantPriceError);
+      expect(item.variants[0]).toEqual(expect.objectContaining({ price: 90, talabatPrice: 100 }));
     });
   });
 });

@@ -7,6 +7,7 @@ export class VariantInputDto {
   label!: string;
 
   @IsNumber()
+  @Min(0)
   price!: number;
 
   @IsNumber() @Min(0) talabatPrice!: number;

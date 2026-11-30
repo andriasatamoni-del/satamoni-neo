@@ -273,4 +273,10 @@ describe("inline size price edit", () => {
     type(input, "");
     expect(screen.queryByLabelText("حفظ سعر شاورما صغير")).toBeNull();
   });
+
+  it("offers no save for a negative price", async () => {
+    await renderTab();
+    type(screen.getByLabelText("السعر شاورما صغير"), "-50");
+    expect(screen.queryByLabelText("حفظ سعر شاورما صغير")).toBeNull();
+  });
 });
