@@ -122,9 +122,10 @@ export class CashierShift {
     if (this.props.status !== "ACTIVE") throw new ShiftNotActiveError();
     if (input.actualCash < 0 || Number.isNaN(input.actualCash)) throw new InvalidCashAmountError();
 
-    const expectedCash =
-      this.props.openingCash + input.financials.cashSales - input.financials.cashExpensesTotal - input.financials.cashPurchasesTotal;
-    const cashVariance = input.actualCash - expectedCash;
+    const expectedCash = roundMoney(
+      this.props.openingCash + input.financials.cashSales - input.financials.cashExpensesTotal - input.financials.cashPurchasesTotal
+    );
+    const cashVariance = roundMoney(input.actualCash - expectedCash);
     const threshold = input.varianceAckThresholdEgp ?? VARIANCE_ACK_THRESHOLD_EGP;
     const varianceStatus: VarianceStatus = Math.abs(cashVariance) <= threshold ? "NONE" : "PENDING_REVIEW";
 
@@ -174,7 +175,7 @@ export class CashierShift {
     this.props.reconciledBy = input.reconciledBy;
     this.props.reconciledAt = new Date();
     this.props.reconciliationNotes = input.notes ?? null;
-    this.props.shortageAmount = Math.round(input.shortageAmount * 100) / 100;
+    this.props.shortageAmount = roundMoney(input.shortageAmount);
     this.props.shortageResolution = resolution;
     this.props.shortageAdjustmentId = resolution === "CASHIER_ADVANCE" ? input.shortageAdjustmentId ?? null : null;
     this.props.shortagePurchaseId = resolution === "PURCHASE" ? input.shortagePurchaseId ?? null : null;
@@ -210,4 +211,8 @@ export class CashierShift {
   get shortageAdjustmentId(): string | null { return this.props.shortageAdjustmentId; }
   get shortageResolution(): ShortageResolution | null { return this.props.shortageResolution; }
   get shortagePurchaseId(): string | null { return this.props.shortagePurchaseId; }
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
 }
