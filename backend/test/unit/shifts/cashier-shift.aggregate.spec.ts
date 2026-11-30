@@ -83,4 +83,18 @@ describe("CashierShift aggregate", () => {
     expect(shift.cashExpensesTotal).toBe(50);
     expect(shift.cashPurchasesTotal).toBe(120);
   });
+
+  it("rounds the expected cash and the variance to piastres", () => {
+    const shift = CashierShift.register({ branchId: "b1", userId: "u1", openingCash: 100.1 });
+    shift.close({ actualCash: 200, financials: financials(100), closedBy: "u1" });
+    expect(shift.expectedCash).toBe(200.1);
+    expect(shift.cashVariance).toBe(-0.1);
+  });
+
+  it("closes a variance of exactly the threshold even when the float sum overshoots it", () => {
+    const shift = CashierShift.register({ branchId: "b1", userId: "u1", openingCash: 0.1 });
+    shift.close({ actualCash: 100.09 + VARIANCE_ACK_THRESHOLD_EGP, financials: financials(99.99), closedBy: "u1" });
+    expect(shift.cashVariance).toBe(VARIANCE_ACK_THRESHOLD_EGP);
+    expect(shift.status).toBe("CLOSED");
+  });
 });

@@ -169,4 +169,22 @@ describe("Shifts: close, variance journal and accountant reconciliation (strict 
     expect(closed.cashVariance).toBe(0);
     expect(await shiftJournalLines(shiftId)).toEqual([]);
   });
+
+  test("piastre amounts keep an exact variance and a matching journal", async () => {
+    const shiftId = await openShift(world.tokens.cashierA, 100.1);
+    await sellOrders(world.tokens.cashierA, [world.cashMethodId]);
+
+    const closed = await closeShift(world.tokens.cashierA, shiftId, 200);
+    expect(closed.expectedCash).toBe(200.1);
+    expect(closed.cashVariance).toBe(-0.1);
+
+    const view = await request(world.http()).get(`/shifts/${shiftId}/reconciliation`).set(auth(world.tokens.accountant));
+    expect(view.body.shift.cashVariance).toBe(-0.1);
+    expect(view.body.suggestedShortage).toBe(0.1);
+    expect(await shiftJournalLines(shiftId)).toEqual([
+      { code: "1100", debit: 0, credit: 0.1 },
+      { code: "6950", debit: 0.1, credit: 0 },
+    ]);
+    expect(await ledgerImbalance(world)).toBe(0);
+  });
 });
