@@ -5,6 +5,7 @@ export class AddVariantDto {
   label!: string;
 
   @IsNumber()
+  @Min(0)
   price!: number;
 
   @IsNumber() @Min(0) talabatPrice!: number;

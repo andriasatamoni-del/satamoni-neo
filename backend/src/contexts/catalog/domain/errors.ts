@@ -44,6 +44,12 @@ export class DuplicateVariantLabelError extends DomainError {
   }
 }
 
+export class InvalidVariantPriceError extends DomainError {
+  constructor() {
+    super("سعر الحجم لازم يكون رقم مش سالب");
+  }
+}
+
 export class VariantNotFoundError extends DomainError {
   constructor() {
     super("الحجم ده مش موجود في الصنف");

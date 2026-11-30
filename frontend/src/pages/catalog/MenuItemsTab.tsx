@@ -298,7 +298,7 @@ export function MenuItemsTab({ canManage, categories }: { canManage: boolean; ca
                                         onChange={(e) => setVariantPrices({ ...variantPrices, [draftKey]: e.target.value })}
                                         className="w-20 py-0.5 text-xs"
                                       />
-                                      {enteredPrice !== null && enteredPrice !== savedPrice && (
+                                      {enteredPrice !== null && Number.isFinite(enteredPrice) && enteredPrice >= 0 && enteredPrice !== savedPrice && (
                                         <button
                                           type="button"
                                           title="حفظ السعر"

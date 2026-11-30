@@ -149,6 +149,38 @@ describe("Catalog - /catalog (e2e ضد تطبيق حقيقي كامل)", () => {
     expect(updated.price).toBe(95);
   });
 
+  test("rejects a negative size price on add and on edit and keeps the saved price", async () => {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${adminToken}` };
+
+    const negativeEdit = await request(server).patch(`/catalog/items/${itemId}/variants/${variantId}`).set(auth).send({ price: -95 });
+    expect(negativeEdit.status).toBe(400);
+    const negativeTalabatEdit = await request(server).patch(`/catalog/items/${itemId}/variants/${variantId}`).set(auth).send({ talabatPrice: -1 });
+    expect(negativeTalabatEdit.status).toBe(400);
+
+    const negativeAdd = await request(server)
+      .post(`/catalog/items/${itemId}/variants`)
+      .set(auth)
+      .send({ label: "سالب-جست", price: -10, talabatPrice: 10 });
+    expect(negativeAdd.status).toBe(400);
+
+    const negativeCreate = await request(server)
+      .post("/catalog/items")
+      .set(auth)
+      .send({ name: "صنف سعر سالب-جست", variants: [{ label: "عادي", price: -1, talabatPrice: 5 }] });
+    expect(negativeCreate.status).toBe(400);
+
+    const items = await request(server).get("/catalog/items").query({ q: "سعر سالب-جست", kind: "all" }).set(auth);
+    expect(items.body.items ?? items.body).toHaveLength(0);
+
+    const freeSize = await request(server).patch(`/catalog/items/${itemId}/variants/${variantId}`).set(auth).send({ price: 0 });
+    expect(freeSize.status).toBe(200);
+    const restored = await request(server).patch(`/catalog/items/${itemId}/variants/${variantId}`).set(auth).send({ price: 95 });
+    const saved = restored.body.variants.find((v: { id: string }) => v.id === variantId);
+    expect(saved.price).toBe(95);
+    expect(saved.label).not.toBe("سالب-جست");
+  });
+
   test("PATCH /catalog/items/:id - بيعدّل الاسم ويعطّل الصنف", async () => {
     const res = await request(app.getHttpServer())
       .patch(`/catalog/items/${itemId}`)
