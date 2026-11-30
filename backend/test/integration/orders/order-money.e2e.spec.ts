@@ -60,6 +60,33 @@ describe("Order money: line totals, discount and the sale journal (strict accoun
     return { subtotal: String(row.subtotal), discount: String(row.discount), total: String(row.total) };
   }
 
+  test("piastre prices add up to exact line totals, order totals and journal amounts", async () => {
+    const res = await placeOrder({ items: [{ variantId: piastreVariantId, quantity: 3, addons: [{ variantId: addonVariantId, quantity: 1 }] }] });
+    expect(res.status).toBe(201);
+    const lineTotals = res.body.items.flatMap((line: { lineTotal: number; addons?: { lineTotal: number }[] }) => [line.lineTotal, ...(line.addons ?? []).map((a) => a.lineTotal)]);
+    expect(lineTotals).toEqual(expect.arrayContaining([30.3, 6.6]));
+    expect(res.body.subtotal).toBe(36.9);
+    expect(res.body.total).toBe(36.9);
+    expect(await storedTotals(res.body.id)).toEqual({ subtotal: "36.9", discount: "0", total: "36.9" });
+    expect(await saleLines(res.body.id)).toEqual([
+      { code: "1100", debit: 36.9, credit: 0 },
+      { code: "4100", debit: 0, credit: 36.9 },
+    ]);
+    expect(await ledgerImbalance(world)).toBe(0);
+  });
+
+  test("a discount lowers the total and the posted sale", async () => {
+    const res = await placeOrder({ items: [{ variantId: piastreVariantId, quantity: 3 }], discount: 0.3 });
+    expect(res.status).toBe(201);
+    expect(res.body.subtotal).toBe(30.3);
+    expect(res.body.discount).toBe(0.3);
+    expect(res.body.total).toBe(30);
+    expect(await saleLines(res.body.id)).toEqual([
+      { code: "1100", debit: 30, credit: 0 },
+      { code: "4100", debit: 0, credit: 30 },
+    ]);
+  });
+
   test("a discount above the subtotal is capped and posts no sale", async () => {
     const res = await placeOrder({ items: [{ variantId: world.variantId, quantity: 1 }], discount: 500 });
     expect(res.status).toBe(201);
