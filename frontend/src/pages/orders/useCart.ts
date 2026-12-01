@@ -32,6 +32,11 @@ export function useCart() {
     setSelectedKey(null);
   }
 
+  function addLines(newLines: Omit<CartLine, "key">[]) {
+    setLines((current) => [...current, ...newLines.map((line) => ({ ...line, key: line.comboId ? `combo:${line.comboId}:${newKey()}` : newKey() }))]);
+    setSelectedKey(null);
+  }
+
   function addCombo(combo: Combo) {
     const key = `combo:${combo.id}`;
     setLines((current) =>
@@ -99,6 +104,7 @@ export function useCart() {
     subtotal: lines.reduce((sum, l) => sum + cartLineTotal(l), 0),
     addItem,
     addCombo,
+    addLines,
     addAddon,
     toggleWithout,
     changeAddonQuantity,

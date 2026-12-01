@@ -99,7 +99,7 @@ function OrderDetailsFields({ draft, onChange }: { draft: OrderDraft; onChange: 
   );
 }
 
-function CartLineRow({
+export function CartLineRow({
   line,
   selected,
   onSelect,

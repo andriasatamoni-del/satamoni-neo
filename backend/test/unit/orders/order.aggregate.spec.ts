@@ -10,6 +10,36 @@ import {
 } from "../../../src/contexts/orders/domain/errors";
 
 describe("Order aggregate", () => {
+  it("adds the delivery fee after the discount on a delivery order", () => {
+    const order = Order.register({
+      branchId: "branch-1",
+      orderType: "delivery",
+      source: "callcenter",
+      items: [{ menuItemId: "item-1", variantId: "variant-1", quantity: 2, unitPrice: 50 }],
+      discount: 120,
+      deliveryFee: 12.345,
+      deliveryAreaId: "area-1",
+    });
+    expect(order.discount).toBe(100);
+    expect(order.deliveryFee).toBe(12.35);
+    expect(order.total).toBe(12.35);
+    expect(order.deliveryAreaId).toBe("area-1");
+    expect(order.source).toBe("callcenter");
+  });
+
+  it("ignores a delivery fee and area on a takeaway order", () => {
+    const order = Order.register({
+      branchId: "branch-1",
+      orderType: "takeaway",
+      items: [{ menuItemId: "item-1", variantId: "variant-1", quantity: 1, unitPrice: 50 }],
+      deliveryFee: 15,
+      deliveryAreaId: "area-1",
+    });
+    expect(order.deliveryFee).toBe(0);
+    expect(order.deliveryAreaId).toBeNull();
+    expect(order.total).toBe(50);
+  });
+
   it("بيسجّل طلب صحيح ويحسب subtotal/total صح", () => {
     const order = Order.register({
       branchId: "branch-1",
@@ -120,6 +150,31 @@ describe("Order aggregate", () => {
       const order = newOrder();
       order.setStatus("cancelled");
       expect(() => order.advanceKitchenStatus("ACCEPTED")).toThrow(OrderCancelledError);
+    });
+  });
+
+  describe("piastre amounts", () => {
+    it("rounds line totals, subtotal, discount and total to piastres", () => {
+      const order = Order.register({
+        branchId: "branch-1",
+        orderType: "takeaway",
+        items: [
+          {
+            menuItemId: "item-1",
+            variantId: "variant-1",
+            quantity: 3,
+            unitPrice: 10.1,
+            addons: [{ menuItemId: "addon-1", variantId: "addon-variant-1", quantity: 3, unitPrice: 2.2 }],
+          },
+          { menuItemId: "item-2", variantId: "variant-2", quantity: 1, unitPrice: 0.1 },
+          { menuItemId: "item-3", variantId: "variant-3", quantity: 1, unitPrice: 0.2 },
+        ],
+        discount: 0.1,
+      });
+      expect(order.items.map((line) => line.lineTotal)).toEqual([30.3, 6.6, 0.1, 0.2]);
+      expect(order.subtotal).toBe(37.2);
+      expect(order.discount).toBe(0.1);
+      expect(order.total).toBe(37.1);
     });
   });
 });

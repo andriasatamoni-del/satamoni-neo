@@ -11,7 +11,7 @@ import { ListFilters } from "../../shared/ui/ListFilters";
 import { Pagination } from "../../shared/ui/Pagination";
 import { EmptyState, TBody, TD, TH, THead, TR, Table } from "../../shared/ui/Table";
 import { useListState } from "../../shared/ui/useListState";
-import { formatPrice, labelOf, ORDER_TYPES, orderTypeLabel, SOURCE_LABELS, STATUS_LABELS } from "./posLabels";
+import { formatClock, formatPrice, labelOf, ORDER_TYPES, orderTypeLabel, SOURCE_LABELS, STATUS_LABELS } from "./posLabels";
 import type { Order, OrderLine } from "./posTypes";
 
 const OFFLINE_REFRESH_MS = 10_000;
@@ -121,7 +121,7 @@ function OrderTypeBadges({ order }: { order: Order }) {
 }
 
 function OrderContents({ order, describeOrderLine }: { order: Order; describeOrderLine: (line: OrderLine) => string }) {
-  const showWebsiteCustomer = order.source === "website" && (order.customerName || order.customerPhone);
+  const showWebsiteCustomer = (order.source === "website" || order.source === "callcenter") && (order.customerName || order.customerPhone);
   return (
     <>
       {order.items.map((line) => `${describeOrderLine(line)} × ${line.quantity}`).join("، ")}
@@ -132,6 +132,7 @@ function OrderContents({ order, describeOrderLine }: { order: Order; describeOrd
         </p>
       )}
       {order.customerNotes && <p className="mt-1 text-xs font-semibold text-amber-700">📝 {order.customerNotes}</p>}
+      {order.expectedDeliveryAt && <p className="mt-1 text-xs font-semibold text-sky-700">🕒 التوصيل المتوقع {formatClock(order.expectedDeliveryAt)}</p>}
     </>
   );
 }

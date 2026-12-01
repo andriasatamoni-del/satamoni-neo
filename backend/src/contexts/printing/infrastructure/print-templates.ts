@@ -1,8 +1,3 @@
-// دوال بناء محتوى الطباعة (HTML كامل جاهز لورقة حرارية) - كل دالة pure function بترجع نص HTML بس، من
-// غير أي اتصال بقاعدة بيانات أو شبكة (نفس فلسفة db/print-templates.js في الريبو القديم بالظبط). المحتوى
-// بيتسجل في print_jobs.content_html وقت إنشاء الطلب/الحدث، مش وقت الطباعة الفعلية، عشان يفضل ثابت
-// تاريخيًا حتى لو الطلب/المنيو اتغيّر بعد كده.
-
 export interface PrintOrderSummary {
   orderId: string;
   branchLabel: string;
@@ -11,6 +6,7 @@ export interface PrintOrderSummary {
   paymentMethodLabel?: string | null;
   subtotal: number;
   discount: number;
+  deliveryFee?: number;
   total: number;
   tableNumber?: string | null;
   customerName?: string | null;
@@ -87,13 +83,13 @@ function itemsTable(items: PrintItemLine[], { withPrices }: { withPrices: boolea
   return `<table><tbody>${rows}</tbody></table>`;
 }
 
-// Accepted Phase 3 decision: menu prices are VAT-inclusive (no order-level VAT posting) - customer-facing documents only SAY so.
 export const VAT_INCLUSIVE_NOTE = "الأسعار شاملة ضريبة القيمة المضافة";
 
 function totalsTable(order: PrintOrderSummary, opts: { vatNote?: boolean } = {}): string {
   return `<div class="sep"></div><table class="totals"><tbody>
     <tr><td>الإجمالي الفرعي</td><td class="val price">${money(order.subtotal)}</td></tr>
     ${order.discount ? `<tr><td>الخصم</td><td class="val price">-${money(order.discount)}</td></tr>` : ""}
+    ${order.deliveryFee ? `<tr><td>رسوم التوصيل</td><td class="val price">${money(order.deliveryFee)}</td></tr>` : ""}
     <tr class="grand"><td>الإجمالي</td><td class="val price">${money(order.total)}</td></tr>
     ${opts.vatNote ? `<tr><td colspan="2" class="vat-note">${VAT_INCLUSIVE_NOTE}</td></tr>` : ""}
     ${order.paymentMethodLabel ? `<tr><td>طريقة الدفع</td><td class="val">${esc(order.paymentMethodLabel)}</td></tr>` : ""}

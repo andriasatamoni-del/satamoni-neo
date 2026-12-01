@@ -50,8 +50,15 @@ describe("sidebar per seeded role", () => {
     expect(navPaths("driver")).toEqual(["/", "/me", "/pos-settings"]);
   });
 
-  it("callcenter sees CRM, customers and the menu", () => {
-    expect(navPaths("callcenter")).toEqual(["/", "/me", "/crm", "/customers", "/catalog"]);
+  it("callcenter sees the call center screen, CRM, customers and the menu", () => {
+    expect(navPaths("callcenter")).toEqual(["/", "/me", "/callcenter", "/crm", "/customers", "/catalog"]);
+  });
+
+  it("only the call center and admin reach the call center screen", () => {
+    expect(navPaths("admin")).toContain("/callcenter");
+    for (const role of ["cashier", "branch_manager", "kitchen", "driver", "employee", "accountant"]) {
+      expect(canOpenPath(seededUser(role), "/callcenter"), role).toBe(false);
+    }
   });
 
   it("every role sees home and their profile", () => {
