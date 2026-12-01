@@ -85,7 +85,7 @@ describe("Phase 3.1 - accounting integrity (COGS, payment adjustments, payroll)"
       const cogsBefore = await accountBalance(w, "5100");
 
       await w.db.update(inventoryItems).set({ unit_cost: INGREDIENT_UNIT_COST + 4 }).where(eq(inventoryItems.id, w.ingredientId));
-      const cancelled = await request(w.http()).patch(`/orders/${id}/cancel`).set(auth(w.tokens.managerA));
+      const cancelled = await request(w.http()).patch(`/orders/${id}/cancel`).set(auth(w.tokens.managerA)).send({ reason: "العميل لغى الطلب" });
       expect(cancelled.status).toBe(200);
       await w.db.update(inventoryItems).set({ unit_cost: INGREDIENT_UNIT_COST }).where(eq(inventoryItems.id, w.ingredientId));
 
@@ -109,7 +109,7 @@ describe("Phase 3.1 - accounting integrity (COGS, payment adjustments, payroll)"
       const created = await createOrder(w, w.tokens.cashierA, { quantity: 4 });
       const during = await tb();
       expect(during.revenue).toBe(before.revenue + 4 * VARIANT_PRICE);
-      expect((await request(w.http()).patch(`/orders/${created.body.id}/cancel`).set(auth(w.tokens.managerA))).status).toBe(200);
+      expect((await request(w.http()).patch(`/orders/${created.body.id}/cancel`).set(auth(w.tokens.managerA)).send({ reason: "العميل لغى الطلب" })).status).toBe(200);
       const after = await tb();
       expect(after).toEqual(before);
       expect(after.balanced).toBe(true);
@@ -197,7 +197,7 @@ describe("Phase 3.1 - accounting integrity (COGS, payment adjustments, payroll)"
       expect(row[0].previous_payment_method_id).toBe(w.cashMethodId);
       expect((await w.db.select({ payment_method_id: orders.payment_method_id }).from(orders).where(eq(orders.id, orderId)))[0].payment_method_id).toBe(w.visaMethodId);
 
-      const cancel = await request(w.http()).patch(`/orders/${orderId}/cancel`).set(auth(w.tokens.managerA));
+      const cancel = await request(w.http()).patch(`/orders/${orderId}/cancel`).set(auth(w.tokens.managerA)).send({ reason: "العميل لغى الطلب" });
       expect(cancel.status).toBe(200);
       expect(await reversalsOf(w, "payment_adjustment", adj.body.id)).toBe(1);
       expect(await netFor(w, "1100", [["order_sale", orderId], ["payment_adjustment", adj.body.id]])).toBe(0);

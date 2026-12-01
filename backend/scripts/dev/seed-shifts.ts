@@ -215,7 +215,7 @@ async function main() {
             stats.orders++;
             if (rand() < 0.05) {
               clock.advanceMinutes(between(rand, 2, 6));
-              await get(CancelOrderHandler).execute({ orderId: order.id, cancelledBy: cashier.managerId });
+              await get(CancelOrderHandler).execute({ orderId: order.id, reason: "العميل لغى الطلب", cancelledBy: cashier.managerId });
               stats.cancelled++;
               continue;
             }

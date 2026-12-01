@@ -58,6 +58,7 @@ export interface Order {
   createdAt?: string;
   customerNotes?: string | null;
   addressDetails?: string | null;
+  cancellationReason?: string | null;
 }
 
 export interface RemovableIngredient { inventoryItemId: string; name: string; }

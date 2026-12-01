@@ -99,6 +99,9 @@ export const orders = pgTable("orders", {
   client_request_id: uuid(),
   source: text().default('pos').notNull(),
   customer_notes: text(),
+  cancellation_reason: text(),
+  cancelled_by: uuid(),
+  cancelled_at: timestamp({ withTimezone: true, mode: "date" }),
   customer_id: uuid(),
 }, (table) => [
   index("idx_orders_branch_created_at").using("btree", table.branch_id.asc().nullsLast(), table.created_at.asc().nullsLast()),
@@ -121,6 +124,11 @@ export const orders = pgTable("orders", {
       columns: [table.created_by],
       foreignColumns: [users.id],
       name: "orders_created_by_fkey"
+    }),
+  foreignKey({
+      columns: [table.cancelled_by],
+      foreignColumns: [users.id],
+      name: "orders_cancelled_by_fkey"
     }),
   foreignKey({
       columns: [table.payment_method_id],

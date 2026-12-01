@@ -5,6 +5,7 @@ import {
   InvalidOrderItemError,
   OrderAlreadyFinalizedError,
   OrderCancelledError,
+  CancellationReasonRequiredError,
   UnknownKitchenStatusError,
   UnknownOrderStatusError,
   UnknownOrderTypeError,
@@ -12,6 +13,8 @@ import {
 
 export const ORDER_TYPES = ["dinein", "takeaway", "delivery"] as const;
 export type OrderType = (typeof ORDER_TYPES)[number];
+
+export const CANCELLATION_REASON_MIN_LENGTH = 3;
 
 export const ORDER_STATUSES = ["preparing", "out_for_delivery", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -82,6 +85,9 @@ export interface OrderProps {
   clientRequestId: string | null;
   source: OrderSource;
   customerNotes: string | null;
+  cancellationReason: string | null;
+  cancelledBy: string | null;
+  cancelledAt: Date | null;
 }
 
 export class Order {
@@ -170,6 +176,9 @@ export class Order {
       clientRequestId: input.clientRequestId ?? null,
       source: input.source ?? "pos",
       customerNotes: input.customerNotes?.trim() || null,
+      cancellationReason: null,
+      cancelledBy: null,
+      cancelledAt: null,
     });
   }
 
@@ -183,6 +192,15 @@ export class Order {
       throw new OrderAlreadyFinalizedError();
     }
     this.props.status = status as OrderStatus;
+  }
+
+  cancel(input: { reason: string; cancelledBy: string | null }): void {
+    const reason = input.reason?.trim() ?? "";
+    if (reason.length < CANCELLATION_REASON_MIN_LENGTH) throw new CancellationReasonRequiredError();
+    this.setStatus("cancelled");
+    this.props.cancellationReason = reason;
+    this.props.cancelledBy = input.cancelledBy;
+    this.props.cancelledAt = new Date();
   }
 
   advanceKitchenStatus(status: string): void {
@@ -223,4 +241,7 @@ export class Order {
   get clientRequestId(): string | null { return this.props.clientRequestId; }
   get source(): OrderSource { return this.props.source; }
   get customerNotes(): string | null { return this.props.customerNotes; }
+  get cancellationReason(): string | null { return this.props.cancellationReason; }
+  get cancelledBy(): string | null { return this.props.cancelledBy; }
+  get cancelledAt(): Date | null { return this.props.cancelledAt; }
 }

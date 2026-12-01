@@ -95,7 +95,8 @@ describe("Reporting - GET /reports/dashboard (e2e ضد تطبيق حقيقي ك�
       .send({ branchId, orderType: "takeaway", items: [{ variantId, quantity: 1 }] });
     await request(app.getHttpServer())
       .patch(`/orders/${toCancel.body.id}/cancel`)
-      .set("Authorization", `Bearer ${adminToken}`);
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ reason: "العميل لغى الطلب" });
   });
 
   afterAll(async () => {

@@ -41,6 +41,9 @@ export class OrderRepository implements OrderRepositoryPort {
           client_request_id: order.clientRequestId,
           source: order.source,
           customer_notes: order.customerNotes,
+          cancellation_reason: order.cancellationReason,
+          cancelled_by: order.cancelledBy,
+          cancelled_at: order.cancelledAt,
         })
         .onConflictDoUpdate({
           target: orders.id,
@@ -49,6 +52,9 @@ export class OrderRepository implements OrderRepositoryPort {
             kitchen_status: order.kitchenStatus,
             kitchen_accepted_at: order.kitchenAcceptedAt,
             kitchen_ready_at: order.kitchenReadyAt,
+            cancellation_reason: order.cancellationReason,
+            cancelled_by: order.cancelledBy,
+            cancelled_at: order.cancelledAt,
           },
         });
 
@@ -176,6 +182,9 @@ export class OrderRepository implements OrderRepositoryPort {
       clientRequestId: row.client_request_id,
       source: row.source as OrderSource,
       customerNotes: row.customer_notes,
+      cancellationReason: row.cancellation_reason,
+      cancelledBy: row.cancelled_by,
+      cancelledAt: row.cancelled_at,
     });
   }
 }

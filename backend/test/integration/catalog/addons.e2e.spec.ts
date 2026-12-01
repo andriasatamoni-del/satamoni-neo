@@ -213,7 +213,7 @@ describe("Addons - الإضافات كأصناف في menu_items وسطور فر
 
     expect(await cheeseBalance()).toBe(before - 1);
 
-    const cancel = await request(app.getHttpServer()).patch(`/orders/${res.body.id}/cancel`).set(auth());
+    const cancel = await request(app.getHttpServer()).patch(`/orders/${res.body.id}/cancel`).set(auth()).send({ reason: "العميل لغى الطلب" });
     expect(cancel.status).toBe(200);
     expect(await cheeseBalance()).toBe(before);
   });
@@ -290,7 +290,7 @@ describe("Addons - الإضافات كأصناف في menu_items وسطور فر
     expect(res.body.total).toBe(300);
     expect(await cheeseBalance()).toBe(before - 0.5 * (2 + 1) * 2);
 
-    const cancel = await request(app.getHttpServer()).patch(`/orders/${res.body.id}/cancel`).set(auth());
+    const cancel = await request(app.getHttpServer()).patch(`/orders/${res.body.id}/cancel`).set(auth()).send({ reason: "العميل لغى الطلب" });
     expect(cancel.status).toBe(200);
     expect(await cheeseBalance()).toBe(before);
   });
