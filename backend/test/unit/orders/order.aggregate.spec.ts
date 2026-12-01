@@ -10,6 +10,36 @@ import {
 } from "../../../src/contexts/orders/domain/errors";
 
 describe("Order aggregate", () => {
+  it("adds the delivery fee after the discount on a delivery order", () => {
+    const order = Order.register({
+      branchId: "branch-1",
+      orderType: "delivery",
+      source: "callcenter",
+      items: [{ menuItemId: "item-1", variantId: "variant-1", quantity: 2, unitPrice: 50 }],
+      discount: 120,
+      deliveryFee: 12.345,
+      deliveryAreaId: "area-1",
+    });
+    expect(order.discount).toBe(100);
+    expect(order.deliveryFee).toBe(12.35);
+    expect(order.total).toBe(12.35);
+    expect(order.deliveryAreaId).toBe("area-1");
+    expect(order.source).toBe("callcenter");
+  });
+
+  it("ignores a delivery fee and area on a takeaway order", () => {
+    const order = Order.register({
+      branchId: "branch-1",
+      orderType: "takeaway",
+      items: [{ menuItemId: "item-1", variantId: "variant-1", quantity: 1, unitPrice: 50 }],
+      deliveryFee: 15,
+      deliveryAreaId: "area-1",
+    });
+    expect(order.deliveryFee).toBe(0);
+    expect(order.deliveryAreaId).toBeNull();
+    expect(order.total).toBe(50);
+  });
+
   it("بيسجّل طلب صحيح ويحسب subtotal/total صح", () => {
     const order = Order.register({
       branchId: "branch-1",

@@ -12,6 +12,7 @@ export function staffCustomerView(customer: Customer) {
       id: a.id,
       label: a.label,
       addressDetails: a.addressDetails,
+      area: a.area,
       distinguishingMark: a.distinguishingMark,
       isDefault: a.isDefault,
     })),

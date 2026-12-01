@@ -133,3 +133,9 @@ export class DeliveryAddressRequiredError extends DomainError {
     super("اختار عنوان التوصيل للعميل");
   }
 }
+
+export class DeliveryAreaNotFoundForOrderError extends DomainError {
+  constructor() {
+    super("منطقة التوصيل دي مش موجودة أو متوقفة");
+  }
+}

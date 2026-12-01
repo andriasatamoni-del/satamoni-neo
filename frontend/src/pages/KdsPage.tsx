@@ -156,6 +156,7 @@ export function KdsPage() {
                               {order.tableNumber ? ` - طاولة ${order.tableNumber}` : ""}
                             </Badge>
                             {order.source === "website" && <Badge tone="info">أونلاين</Badge>}
+                            {order.source === "callcenter" && <Badge tone="info">كول سنتر</Badge>}
                           </div>
                           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${TONE_CLASSES[tone]}`}>
                             {Math.max(0, Math.floor((now - new Date(referenceIso).getTime()) / 60000))} د

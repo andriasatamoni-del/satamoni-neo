@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import { RegisterOrderHandler } from "../application/commands/register-order.handler";
 import { CancelOrderHandler } from "../application/commands/cancel-order.handler";
@@ -60,7 +60,9 @@ export class OrdersController {
   @Post()
   @RequirePermission(PERMISSION.ORDERS_CREATE)
   async create(@Body() dto: RegisterOrderDto, @Req() req: Request & { user: AuthenticatedUser }) {
-    return toPublicOrder(await this.registerOrder.execute({ ...dto, createdBy: req.user.id }));
+    assertMayPlace(dto, req.user);
+    const expectedDeliveryAt = dto.expectedDeliveryAt ? new Date(dto.expectedDeliveryAt) : null;
+    return toPublicOrder(await this.registerOrder.execute({ ...dto, expectedDeliveryAt, createdBy: req.user.id }));
   }
 
   @Patch(":id/status")
@@ -82,6 +84,15 @@ export class OrdersController {
   @RequirePermission(PERMISSION.ORDERS_MANAGE)
   async cancel(@Param("id") id: string, @Req() req: Request & { user: AuthenticatedUser }) {
     return toPublicOrder(await this.cancelOrder.execute({ orderId: id, cancelledBy: req.user.id }));
+  }
+}
+
+function assertMayPlace(dto: RegisterOrderDto, user: AuthenticatedUser): void {
+  if (dto.source === "callcenter" && !user.permissions.has(PERMISSION.ORDERS_CALLCENTER_CREATE)) {
+    throw new ForbiddenException("مش مسموحلك تسجّل طلبات الكول سنتر");
+  }
+  if (dto.deliveryFee !== undefined && !user.permissions.has(PERMISSION.ORDERS_DELIVERY_FEE_OVERRIDE)) {
+    throw new ForbiddenException("مش مسموحلك تعدّل رسوم التوصيل");
   }
 }
 
@@ -125,5 +136,8 @@ function toPublicOrder(order: Order) {
     source: order.source,
     customerNotes: order.customerNotes,
     addressDetails: order.addressDetails,
+    deliveryFee: order.deliveryFee,
+    deliveryAreaId: order.deliveryAreaId,
+    expectedDeliveryAt: order.expectedDeliveryAt,
   };
 }

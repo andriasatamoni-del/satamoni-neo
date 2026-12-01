@@ -12,6 +12,7 @@ import { EmptyState, TBody, TD, TH, THead, TR, Table } from "../shared/ui/Table"
 import { Pagination } from "../shared/ui/Pagination";
 import { usePaginatedQuery } from "../shared/api/usePaginatedQuery";
 import { useListState } from "../shared/ui/useListState";
+import { DeliveryAreasCard } from "./branches/DeliveryAreasCard";
 
 interface Branch {
   id: string;
@@ -47,7 +48,9 @@ export function BranchesPage() {
   }
 
   const branchesList = useListState([] as const, { prefix: "branches." });
-  const branchesPageQuery = usePaginatedQuery<Branch>(["branches"], "/branches", branchesList.params);
+  const branchesPageQuery = usePaginatedQuery<Branch>(["branches"], "/branches", branchesList.params, {
+    enabled: allowed(PERMISSION.BRANCHES_VIEW, PERMISSION.BRANCHES_MANAGE),
+  });
 
   return (
     <div>
@@ -110,6 +113,8 @@ export function BranchesPage() {
           {branchesPageQuery.data?.total === 0 && <EmptyState>مفيش فروع لسه</EmptyState>}
         </CardBody>
       </Card>
+
+      {allowed(PERMISSION.DELIVERY_AREAS_MANAGE) && <DeliveryAreasCard />}
     </div>
   );
 }

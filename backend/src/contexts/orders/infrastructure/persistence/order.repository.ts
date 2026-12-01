@@ -41,6 +41,9 @@ export class OrderRepository implements OrderRepositoryPort {
           client_request_id: order.clientRequestId,
           source: order.source,
           customer_notes: order.customerNotes,
+          delivery_fee: order.deliveryFee,
+          delivery_area_id: order.deliveryAreaId,
+          expected_delivery_at: order.expectedDeliveryAt,
         })
         .onConflictDoUpdate({
           target: orders.id,
@@ -110,6 +113,7 @@ export class OrderRepository implements OrderRepositoryPort {
       filter.status ? eq(orders.status, filter.status) : undefined,
       filter.orderType ? eq(orders.order_type, filter.orderType) : undefined,
       filter.source ? eq(orders.source, filter.source) : undefined,
+      filter.customerId ? eq(orders.customer_id, filter.customerId) : undefined,
       businessDayRangeCondition(orders.created_at, filter.from, filter.to),
       searchCondition(filter.q, orders.customer_name, orders.customer_phone, orders.table_number, sql`${orders.id}::text`)
     );
@@ -176,6 +180,9 @@ export class OrderRepository implements OrderRepositoryPort {
       clientRequestId: row.client_request_id,
       source: row.source as OrderSource,
       customerNotes: row.customer_notes,
+      deliveryFee: Number(row.delivery_fee),
+      deliveryAreaId: row.delivery_area_id,
+      expectedDeliveryAt: row.expected_delivery_at,
     });
   }
 }

@@ -2,6 +2,8 @@ import request from "supertest";
 import { and, eq, inArray } from "drizzle-orm";
 import { customers } from "../../../src/contexts/customers/infrastructure/persistence/customers.tables";
 import { journalEntries } from "../../../src/contexts/accounting/infrastructure/persistence/accounting.tables";
+import { cashierShifts } from "../../../src/contexts/shifts/infrastructure/persistence/shifts.tables";
+import { orders } from "../../../src/contexts/orders/infrastructure/persistence/orders.tables";
 import { auth, bootstrap, journalsFor, ledgerImbalance, accountBalance, purge, stockOf, teardown, RECIPE_QTY, VARIANT_PRICE, type World } from "../phase31/harness";
 
 jest.setTimeout(60000);
@@ -11,6 +13,7 @@ describe("Call center phone orders (strict accounting)", () => {
   let callcenterToken: string;
   let callcenterId: string;
   const customerIds: string[] = [];
+  const areaIds: string[] = [];
 
   beforeAll(async () => {
     world = await bootstrap("callcenter");
@@ -26,6 +29,7 @@ describe("Call center phone orders (strict accounting)", () => {
   });
 
   afterAll(async () => {
+    await purge(world.db, "delivery_areas", areaIds);
     await purge(world.db, "customers", customerIds);
     await teardown(world);
   });
@@ -167,5 +171,104 @@ describe("Call center phone orders (strict accounting)", () => {
     expect(created.status).toBe(201);
     expect(created.body.customerId).toBe(customer.id);
     expect(created.body.addressDetails).toBeNull();
+  });
+
+  async function createArea(body: Record<string, unknown>) {
+    const res = await request(world.http()).post("/delivery-areas").set(auth(world.tokens.admin)).send(body);
+    if (res.status === 201) areaIds.push(res.body.id);
+    return res;
+  }
+
+  test("only area managers maintain delivery areas; the call center reads them to route orders", async () => {
+    const http = world.http();
+    const created = await createArea({ name: "  سموحة ", branchId: world.branchB, deliveryFee: 15 });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ name: "سموحة", branchId: world.branchB, deliveryFee: 15, isActive: true });
+
+    expect((await createArea({ name: "سموحة", branchId: world.branchA })).status).toBe(409);
+    expect((await createArea({ name: "ميامي", deliveryFee: -1 })).status).toBe(400);
+    expect((await createArea({ name: "ميامي", branchId: "00000000-0000-4000-8000-000000000009" })).status).toBe(404);
+
+    expect((await request(http).post("/delivery-areas").set(auth(callcenterToken)).send({ name: "العصافرة قبلي" })).status).toBe(403);
+    expect((await request(http).patch(`/delivery-areas/${created.body.id}`).set(auth(callcenterToken)).send({ deliveryFee: 0 })).status).toBe(403);
+
+    const listed = await request(http).get("/delivery-areas").set(auth(callcenterToken));
+    expect(listed.status).toBe(200);
+    expect(listed.body.map((a: { id: string }) => a.id)).toContain(created.body.id);
+
+    const moved = await request(http).patch(`/delivery-areas/${created.body.id}`).set(auth(world.tokens.admin)).send({ branchId: world.branchA, deliveryFee: 20 });
+    expect(moved.status).toBe(200);
+    expect(moved.body).toMatchObject({ branchId: world.branchA, deliveryFee: 20 });
+  });
+
+  test("a call center order takes the area's delivery fee, is tagged callcenter and needs no cashier shift", async () => {
+    const http = world.http();
+    const area = (await createArea({ name: "محرم بك البحري", branchId: world.branchA, deliveryFee: 12.5 })).body;
+    const customer = await registerCustomer("01200000001");
+    expect(await world.db.select({ id: cashierShifts.id }).from(cashierShifts).where(eq(cashierShifts.user_id, callcenterId))).toHaveLength(0);
+
+    const salesBefore = await accountBalance(world, "4100");
+    const expectedDeliveryAt = new Date(Date.now() + 45 * 60_000).toISOString();
+    const created = await phoneOrder({
+      source: "callcenter",
+      branchId: world.branchA,
+      customerId: customer.id,
+      customerAddressId: customer.addresses[0].id,
+      deliveryAreaId: area.id,
+      expectedDeliveryAt,
+      customerNotes: "الجرس بايظ",
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ source: "callcenter", branchId: world.branchA, createdBy: callcenterId, deliveryFee: 12.5, deliveryAreaId: area.id });
+    expect(created.body.total).toBe(2 * VARIANT_PRICE + 12.5);
+    expect(new Date(created.body.expectedDeliveryAt).toISOString()).toBe(expectedDeliveryAt);
+    expect(await accountBalance(world, "4100")).toBe(salesBefore - (2 * VARIANT_PRICE + 12.5));
+    expect(await ledgerImbalance(world)).toBe(0);
+
+    const branchList = await request(http).get("/orders").query({ source: "callcenter" }).set(auth(world.tokens.managerA));
+    expect((branchList.body.items ?? branchList.body).map((o: { id: string }) => o.id)).toContain(created.body.id);
+    const board = await request(http).get("/orders/kitchen-board").set(auth(world.tokens.cashierA));
+    expect(board.body.map((o: { id: string }) => o.id)).toContain(created.body.id);
+
+    const history = await request(http).get("/orders").query({ customerId: customer.id, paginate: 1, limit: 5 }).set(auth(callcenterToken));
+    expect(history.status).toBe(200);
+    expect(history.body.items.map((o: { id: string }) => o.id)).toEqual([created.body.id]);
+
+    const found = await request(http).get("/customers/lookup").query({ q: "01200000001" }).set(auth(callcenterToken));
+    expect(found.body[0].addresses[0].area).toBe("مدينة نصر");
+  });
+
+  test("the delivery fee can be overridden only with the override permission, and only on deliveries", async () => {
+    const http = world.http();
+    const area = (await createArea({ name: "سيدي جابر", branchId: world.branchB, deliveryFee: 10 })).body;
+    const customer = await registerCustomer("01200000002");
+    const base = { source: "callcenter", branchId: world.branchB, customerId: customer.id, customerAddressId: customer.addresses[0].id, deliveryAreaId: area.id };
+
+    const denied = await phoneOrder({ ...base, deliveryFee: 0 });
+    expect(denied.status).toBe(403);
+
+    const overridden = await request(http)
+      .post("/orders")
+      .set(auth(world.tokens.admin))
+      .send({ orderType: "delivery", items: [{ variantId: world.variantId, quantity: 1 }], ...base, deliveryFee: 0 });
+    expect(overridden.status).toBe(201);
+    expect(overridden.body).toMatchObject({ deliveryFee: 0, total: VARIANT_PRICE });
+
+    const takeaway = await phoneOrder({ ...base, orderType: "takeaway" });
+    expect(takeaway.status).toBe(201);
+    expect(takeaway.body).toMatchObject({ deliveryFee: 0, deliveryAreaId: null, total: 2 * VARIANT_PRICE });
+
+    await request(http).patch(`/delivery-areas/${area.id}`).set(auth(world.tokens.admin)).send({ isActive: false });
+    expect((await phoneOrder({ ...base })).status).toBe(400);
+  });
+
+  test("a cashier can not tag an order as a call center order", async () => {
+    const res = await request(world.http())
+      .post("/orders")
+      .set(auth(world.tokens.cashierA))
+      .send({ orderType: "takeaway", source: "callcenter", branchId: world.branchA, items: [{ variantId: world.variantId, quantity: 1 }], paymentMethodId: world.cashMethodId });
+    expect(res.status).toBe(403);
+    const stored = await world.db.select({ id: orders.id }).from(orders).where(and(eq(orders.source, "callcenter"), eq(orders.created_by, world.userIds.cashierA)));
+    expect(stored).toHaveLength(0);
   });
 });

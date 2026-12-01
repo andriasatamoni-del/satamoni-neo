@@ -183,6 +183,20 @@
       "when": 1795350256314,
       "tag": "0025_shift_shortage_resolution",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796083552662,
+      "tag": "0026_callcenter_delivery_areas",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796083561740,
+      "tag": "0027_callcenter_permissions",
+      "breakpoints": true
     }
   ]
 }
