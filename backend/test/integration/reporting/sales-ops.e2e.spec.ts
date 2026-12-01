@@ -106,7 +106,8 @@ describe("Reporting - تقارير المبيعات والتشغيل (e2e ضد �
     cancelledOrderId = toCancel.body.id;
     await request(app.getHttpServer())
       .patch(`/orders/${cancelledOrderId}/cancel`)
-      .set("Authorization", `Bearer ${adminToken}`);
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ reason: "العميل لغى الطلب" });
   });
 
   afterAll(async () => {

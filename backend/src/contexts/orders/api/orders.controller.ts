@@ -7,6 +7,7 @@ import { AdvanceKitchenStatusHandler } from "../application/commands/advance-kit
 import { ListOrdersHandler } from "../application/queries/list-orders.handler";
 import { ListKdsBoardHandler } from "../application/queries/list-kds-board.handler";
 import { RegisterOrderDto } from "./dto/register-order.dto";
+import { CancelOrderDto } from "./dto/cancel-order.dto";
 import { UpdateOrderStatusDto } from "./dto/update-order-status.dto";
 import { AdvanceKitchenStatusDto } from "./dto/advance-kitchen-status.dto";
 import { JwtAuthGuard } from "../../identity-access/api/guards/jwt-auth.guard";
@@ -80,8 +81,8 @@ export class OrdersController {
   @Patch(":id/cancel")
   @BranchResource("orders")
   @RequirePermission(PERMISSION.ORDERS_MANAGE)
-  async cancel(@Param("id") id: string, @Req() req: Request & { user: AuthenticatedUser }) {
-    return toPublicOrder(await this.cancelOrder.execute({ orderId: id, cancelledBy: req.user.id }));
+  async cancel(@Param("id") id: string, @Body() dto: CancelOrderDto, @Req() req: Request & { user: AuthenticatedUser }) {
+    return toPublicOrder(await this.cancelOrder.execute({ orderId: id, reason: dto.reason, cancelledBy: req.user.id }));
   }
 }
 
@@ -124,6 +125,8 @@ function toPublicOrder(order: Order) {
     paymentMethodId: order.paymentMethodId,
     source: order.source,
     customerNotes: order.customerNotes,
+    cancellationReason: order.cancellationReason,
+    cancelledAt: order.cancelledAt,
     addressDetails: order.addressDetails,
   };
 }
