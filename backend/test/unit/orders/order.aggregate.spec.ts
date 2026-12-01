@@ -122,4 +122,29 @@ describe("Order aggregate", () => {
       expect(() => order.advanceKitchenStatus("ACCEPTED")).toThrow(OrderCancelledError);
     });
   });
+
+  describe("piastre amounts", () => {
+    it("rounds line totals, subtotal, discount and total to piastres", () => {
+      const order = Order.register({
+        branchId: "branch-1",
+        orderType: "takeaway",
+        items: [
+          {
+            menuItemId: "item-1",
+            variantId: "variant-1",
+            quantity: 3,
+            unitPrice: 10.1,
+            addons: [{ menuItemId: "addon-1", variantId: "addon-variant-1", quantity: 3, unitPrice: 2.2 }],
+          },
+          { menuItemId: "item-2", variantId: "variant-2", quantity: 1, unitPrice: 0.1 },
+          { menuItemId: "item-3", variantId: "variant-3", quantity: 1, unitPrice: 0.2 },
+        ],
+        discount: 0.1,
+      });
+      expect(order.items.map((line) => line.lineTotal)).toEqual([30.3, 6.6, 0.1, 0.2]);
+      expect(order.subtotal).toBe(37.2);
+      expect(order.discount).toBe(0.1);
+      expect(order.total).toBe(37.1);
+    });
+  });
 });

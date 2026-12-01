@@ -123,7 +123,7 @@ export class Order {
         comboId: isCombo ? i.comboId! : null,
         quantity: i.quantity,
         unitPrice: i.unitPrice,
-        lineTotal: i.quantity * i.unitPrice,
+        lineTotal: roundMoney(i.quantity * i.unitPrice),
         parentLineId: null,
         withoutIngredients,
       };
@@ -136,15 +136,15 @@ export class Order {
           comboId: null,
           quantity: a.quantity,
           unitPrice: a.unitPrice,
-          lineTotal: a.quantity * a.unitPrice,
+          lineTotal: roundMoney(a.quantity * a.unitPrice),
           parentLineId: parent.id,
           withoutIngredients: [],
         };
       });
       return [parent, ...children];
     });
-    const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
-    const discount = Math.min(Math.max(input.discount ?? 0, 0), subtotal);
+    const subtotal = roundMoney(items.reduce((sum, i) => sum + i.lineTotal, 0));
+    const discount = roundMoney(Math.min(Math.max(input.discount ?? 0, 0), subtotal));
 
     return new Order(randomUUID(), {
       branchId: input.branchId,
@@ -157,7 +157,7 @@ export class Order {
       items,
       subtotal,
       discount,
-      total: subtotal - discount,
+      total: roundMoney(subtotal - discount),
       status: "preparing",
       kitchenStatus: "NEW",
       kitchenAcceptedAt: null,
@@ -223,4 +223,8 @@ export class Order {
   get clientRequestId(): string | null { return this.props.clientRequestId; }
   get source(): OrderSource { return this.props.source; }
   get customerNotes(): string | null { return this.props.customerNotes; }
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
 }
