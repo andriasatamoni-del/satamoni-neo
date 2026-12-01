@@ -169,3 +169,59 @@ export class InventoryItemLinkedToProductsError extends ConflictDomainError {
     super(`مينفعش تشيل الصنف "${name}" لأنه مربوط بمنتجات: ${products.join("، ")} - شيله من وصفاتها الأول`);
   }
 }
+
+export class OpeningBalanceNotFoundError extends DomainError {
+  readonly httpStatus = 404;
+
+  constructor() {
+    super("مستند رصيد أول المدة ده مش موجود");
+  }
+}
+
+export class EmptyOpeningBalanceError extends DomainError {
+  constructor() {
+    super("لازم المستند يكون فيه صنف واحد على الأقل");
+  }
+}
+
+export class InvalidOpeningBalanceLineError extends DomainError {
+  constructor(field: "quantity" | "unitCost") {
+    super(field === "quantity" ? "الكمية لازم تكون رقم صفر أو أكتر" : "تكلفة الوحدة لازم تكون رقم صفر أو أكتر");
+  }
+}
+
+export class DuplicateOpeningBalanceItemError extends DomainError {
+  constructor() {
+    super("نفس الصنف متكرر في المستند - كل صنف يتسجّل مرة واحدة بس");
+  }
+}
+
+export class OpeningBalanceNotDraftError extends ConflictDomainError {
+  constructor() {
+    super("المستند ده اترحّل بالفعل - مينفعش يتعدّل أو يتمسح، لو فيه غلط اعكسه وسجّل مستند جديد");
+  }
+}
+
+export class OpeningBalanceNotPostedError extends ConflictDomainError {
+  constructor() {
+    super("ينفع تعكس مستند مترحّل بس");
+  }
+}
+
+export class OpeningBalanceReversalReasonRequiredError extends DomainError {
+  constructor() {
+    super("اكتب سبب عكس المستند");
+  }
+}
+
+export class OpeningBalanceInactiveItemError extends DomainError {
+  constructor(name: string) {
+    super(`الصنف (${name}) متشال - مينفعش يتسجّله رصيد أول المدة`);
+  }
+}
+
+export class OpeningBalanceAlreadyPostedError extends ConflictDomainError {
+  constructor(itemNames: string[]) {
+    super(`الأصناف دي ليها رصيد أول المدة مترحّل بالفعل في نفس المكان: ${itemNames.join("، ")} - اعكس المستند القديم الأول لو عايز تعدّله`);
+  }
+}
