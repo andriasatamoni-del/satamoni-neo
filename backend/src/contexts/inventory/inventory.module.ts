@@ -48,10 +48,22 @@ import { RegisterBranchTransferHandler } from "./application/commands/register-b
 import { ListBranchStockHandler } from "./application/queries/list-branch-stock.handler";
 import { RequisitionSuggestionReader } from "./infrastructure/persistence/requisition-suggestion.reader";
 import { InventoryController } from "./api/inventory.controller";
+import { OpeningBalanceController } from "./api/opening-balance.controller";
+import { OPENING_BALANCE_REPOSITORY } from "./domain/ports/opening-balance-repository.port";
+import { OpeningBalanceRepository } from "./infrastructure/persistence/opening-balance.repository";
+import { SaveOpeningBalanceDraftHandler } from "./application/commands/save-opening-balance-draft.handler";
+import { DeleteOpeningBalanceDraftHandler } from "./application/commands/delete-opening-balance-draft.handler";
+import { PostOpeningBalanceHandler } from "./application/commands/post-opening-balance.handler";
+import { ReverseOpeningBalanceHandler } from "./application/commands/reverse-opening-balance.handler";
+import { ListOpeningBalancesHandler } from "./application/queries/list-opening-balances.handler";
+import { GetOpeningBalanceHandler } from "./application/queries/get-opening-balance.handler";
+import { ListPostedOpeningBalanceItemsHandler } from "./application/queries/list-posted-opening-balance-items.handler";
+import { OpeningBalanceImportService } from "./application/tabular/opening-balance-import.service";
 
 @Module({
   imports: [IdentityAccessModule],
   controllers: [
+    OpeningBalanceController,
     InventoryController,
     TabularController({
       path: "inventory/items",
@@ -73,6 +85,15 @@ import { InventoryController } from "./api/inventory.controller";
     { provide: REQUISITION_SUGGESTION_READER, useClass: RequisitionSuggestionReader },
     { provide: INVENTORY_ITEM_USAGE_READER, useClass: InventoryItemUsageReader },
     { provide: BRANCH_STOCK_READER, useClass: BranchStockReader },
+    { provide: OPENING_BALANCE_REPOSITORY, useClass: OpeningBalanceRepository },
+    SaveOpeningBalanceDraftHandler,
+    DeleteOpeningBalanceDraftHandler,
+    PostOpeningBalanceHandler,
+    ReverseOpeningBalanceHandler,
+    ListOpeningBalancesHandler,
+    GetOpeningBalanceHandler,
+    ListPostedOpeningBalanceItemsHandler,
+    OpeningBalanceImportService,
     ArchiveInventoryItemHandler,
     RegisterBranchTransferHandler,
     ListBranchStockHandler,

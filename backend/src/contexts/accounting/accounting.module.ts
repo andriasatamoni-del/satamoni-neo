@@ -25,6 +25,7 @@ import { PostGoodsReceiptApJournalEntryHandler } from "./application/commands/po
 import { PostDriverSettlementVarianceJournalEntryHandler } from "./application/commands/post-driver-settlement-variance-journal-entry.handler";
 import { PostDriverWageJournalEntryHandler } from "./application/commands/post-driver-wage-journal-entry.handler";
 import { PostStocktakeVarianceJournalEntryHandler } from "./application/commands/post-stocktake-variance-journal-entry.handler";
+import { PostOpeningBalanceJournalEntryHandler } from "./application/commands/post-opening-balance-journal-entry.handler";
 import { PostConversionOrderJournalEntryHandler } from "./application/commands/post-conversion-order-journal-entry.handler";
 import { PostCashDrawerEntryJournalEntryHandler } from "./application/commands/post-cash-drawer-entry-journal-entry.handler";
 import { PostPurchaseJournalEntryHandler } from "./application/commands/post-purchase-journal-entry.handler";
@@ -52,6 +53,8 @@ import type { GoodsReceiptConfirmedEvent } from "../procurement/domain/events/go
 import type { DriverSettlementCreatedEvent } from "../delivery/domain/events/driver-settlement-created.event";
 import type { DriverAttendanceShiftClosedEvent } from "../delivery/domain/events/driver-attendance-shift-closed.event";
 import type { StocktakeCommittedEvent } from "../inventory/domain/events/stocktake-committed.event";
+import type { OpeningBalancePostedEvent } from "../inventory/domain/events/opening-balance-posted.event";
+import type { OpeningBalanceReversedEvent } from "../inventory/domain/events/opening-balance-reversed.event";
 import type { ConversionOrderCompletedEvent } from "../production/domain/events/conversion-order-completed.event";
 import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase-confirmed.event";
 
@@ -78,6 +81,7 @@ import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase
     PostDriverSettlementVarianceJournalEntryHandler,
     PostDriverWageJournalEntryHandler,
     PostStocktakeVarianceJournalEntryHandler,
+    PostOpeningBalanceJournalEntryHandler,
     PostConversionOrderJournalEntryHandler,
     PostCashDrawerEntryJournalEntryHandler,
     PostPurchaseJournalEntryHandler,
@@ -112,7 +116,8 @@ export class AccountingModule implements OnModuleInit {
     private readonly postPurchaseJournalEntry: PostPurchaseJournalEntryHandler,
     private readonly postOrderCogsJournalEntry: PostOrderCogsJournalEntryHandler,
     private readonly postPayrollReversalJournalEntry: PostPayrollReversalJournalEntryHandler,
-    private readonly postPaymentAdjustmentJournalEntry: PostPaymentAdjustmentJournalEntryHandler
+    private readonly postPaymentAdjustmentJournalEntry: PostPaymentAdjustmentJournalEntryHandler,
+    private readonly postOpeningBalanceJournalEntry: PostOpeningBalanceJournalEntryHandler
   ) {}
 
   onModuleInit(): void {
@@ -151,6 +156,8 @@ export class AccountingModule implements OnModuleInit {
       this.postStocktakeVarianceJournalEntry.handle(event),
       { critical: true }
     );
+    this.eventBus.subscribe<OpeningBalancePostedEvent>("OpeningBalancePosted", (event) => this.postOpeningBalanceJournalEntry.handle(event), { critical: true });
+    this.eventBus.subscribe<OpeningBalanceReversedEvent>("OpeningBalanceReversed", (event) => this.postOpeningBalanceJournalEntry.reverse(event), { critical: true });
     this.eventBus.subscribe<ConversionOrderCompletedEvent>("ConversionOrderCompleted", (event) =>
       this.postConversionOrderJournalEntry.handle(event),
       { critical: true }

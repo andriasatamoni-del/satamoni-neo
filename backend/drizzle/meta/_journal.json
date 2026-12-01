@@ -183,6 +183,20 @@
       "when": 1795350256314,
       "tag": "0025_shift_shortage_resolution",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796083791745,
+      "tag": "0026_inventory_opening_balances",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796083805274,
+      "tag": "0027_inventory_opening_balance_permissions",
+      "breakpoints": true
     }
   ]
 }

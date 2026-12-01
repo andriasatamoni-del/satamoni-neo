@@ -6,7 +6,7 @@ import { AuditLogService } from "../../../../shared/audit/audit-log.service";
 import { businessDate } from "../../../../shared/time/business-date";
 import { goodsReceiptItems, goodsReceipts } from "../../../procurement/infrastructure/persistence/procurement.tables";
 import { orders } from "../../../orders/infrastructure/persistence/orders.tables";
-import { stockMovements } from "../../../inventory/infrastructure/persistence/inventory.tables";
+import { openingBalances, stockMovements } from "../../../inventory/infrastructure/persistence/inventory.tables";
 import { payrollRuns } from "../../../hr-payroll/infrastructure/persistence/hr-payroll.tables";
 import { paymentAdjustmentRequests, payments } from "../../../payment-control/infrastructure/persistence/payment-control.tables";
 import { journalEntries } from "../../infrastructure/persistence/accounting.tables";
@@ -17,6 +17,8 @@ import { PostOrderCogsJournalEntryHandler } from "../commands/post-order-cogs-jo
 import { PostGoodsReceiptApJournalEntryHandler } from "../commands/post-goods-receipt-ap-journal-entry.handler";
 import { PostPayrollJournalEntryHandler } from "../commands/post-payroll-journal-entry.handler";
 import { PostPaymentAdjustmentJournalEntryHandler } from "../commands/post-payment-adjustment-journal-entry.handler";
+import { PostOpeningBalanceJournalEntryHandler } from "../commands/post-opening-balance-journal-entry.handler";
+import { OpeningBalancePostedEvent } from "../../../inventory/domain/events/opening-balance-posted.event";
 import { OrderRegisteredEvent } from "../../../orders/domain/events/order-registered.event";
 import { GoodsReceiptConfirmedEvent } from "../../../procurement/domain/events/goods-receipt-confirmed.event";
 import { PayrollRunApprovedEvent } from "../../../hr-payroll/domain/events/payroll-run-approved.event";
@@ -30,15 +32,8 @@ export interface RepairResult {
   reason?: string;
 }
 
-const AUTO_SOURCE_TYPES = ["order_sale", "order_cogs", "goods_receipt", "payroll_run", "payment_adjustment", "purchase", "cash_drawer_entry", "shift_variance"];
+const AUTO_SOURCE_TYPES = ["order_sale", "order_cogs", "goods_receipt", "payroll_run", "payment_adjustment", "purchase", "cash_drawer_entry", "shift_variance", "opening_balance"];
 
-// Phase 3.1 (BL-08): safe, authorised, idempotent repair of missing journals for eligible historical transactions.
-//  * Idempotent: every posting goes through AccountingPostingService.postOnce / reverseBySource (one journal per source; DB unique index
-//    as the last line of defence), so running it twice - or racing with the normal flow - can never double post.
-//  * Dated on the ORIGINAL Cairo business date of the transaction, never "today"; if that accounting period is closed the item FAILS with
-//    an explicit reason instead of silently posting into another period.
-//  * Strict about accounts even when the system runs in "deferred" mode: a still-missing account is reported, never skipped silently.
-//  * Each item is its own savepoint (one failure never blocks the rest) and writes its own audit row (ACCOUNTING_REPAIR) with the outcome.
 @Injectable()
 export class AccountingRepairService {
   constructor(
@@ -50,7 +45,8 @@ export class AccountingRepairService {
     private readonly postCogs: PostOrderCogsJournalEntryHandler,
     private readonly postGrn: PostGoodsReceiptApJournalEntryHandler,
     private readonly postPayroll: PostPayrollJournalEntryHandler,
-    private readonly postAdjustment: PostPaymentAdjustmentJournalEntryHandler
+    private readonly postAdjustment: PostPaymentAdjustmentJournalEntryHandler,
+    private readonly postOpeningBalance: PostOpeningBalanceJournalEntryHandler
   ) {}
 
   async readiness() {
@@ -66,9 +62,7 @@ export class AccountingRepairService {
     return { total: gaps.length, byKind, gaps };
   }
 
-  // Dated duplicates / UTC-vs-Cairo date drift of automatically posted journals (historical records are reported, never rewritten)
   async businessDateDrift(limit = 200) {
-    // mapped through entry_date so the Cairo date comes back exactly like the column does
     const cairoDate = sql<Date>`(${journalEntries.created_at} AT TIME ZONE 'Africa/Cairo')::date`.mapWith(journalEntries.entry_date);
     const rows = await this.db
       .select({
@@ -109,7 +103,6 @@ export class AccountingRepairService {
         });
       } catch (err) {
         result = { kind: gap.kind, sourceId: gap.sourceId, outcome: "FAILED", reason: dbErrorMessage(err) };
-        // the failed attempt is recorded too (its own writes were rolled back to the savepoint)
         await this.recordAudit(gap, result, input.actorUserId).catch(() => undefined);
       }
       results.push(result);
@@ -256,10 +249,33 @@ export class AccountingRepairService {
         );
         return this.verifyPosted(base, "payment_adjustment", gap.sourceId);
       }
+      case "opening_balance": {
+        await this.tx.lockRow("opening_balances", gap.sourceId);
+        const [d] = await this.db
+          .select({
+            id: openingBalances.id,
+            branch_id: openingBalances.branch_id,
+            balance_date: openingBalances.balance_date,
+            total_value: openingBalances.total_value,
+            posted_by: openingBalances.posted_by,
+          })
+          .from(openingBalances)
+          .where(and(eq(openingBalances.id, gap.sourceId), eq(openingBalances.status, "POSTED")));
+        if (!d) return { ...base, outcome: "SKIPPED", reason: "المستند مش مترحّل" };
+        await this.postOpeningBalance.handle(
+          new OpeningBalancePostedEvent(d.id, d.branch_id, d.balance_date, Number(d.total_value), d.posted_by),
+          { entryDate: d.balance_date }
+        );
+        return this.verifyPosted(base, "opening_balance", gap.sourceId);
+      }
+      case "opening_balance_reversal_unreversed": {
+        await this.tx.lockRow("opening_balances", gap.sourceId);
+        const outcome = await this.posting.reverseBySource("opening_balance", gap.sourceId, actor, `إصلاح: عكس قيد رصيد أول المدة المعكوس ${gap.sourceId}`);
+        return { ...base, outcome: outcome === "reversed" ? "REVERSED" : "SKIPPED", reason: outcome === "reversed" ? undefined : outcome };
+      }
     }
   }
 
-  // The handlers are no-ops in deferred mode when accounts are missing: confirm the journal really exists before claiming success
   private async verifyPosted(base: { kind: GapKind; sourceId: string }, sourceType: string, sourceId: string): Promise<RepairResult> {
     const [row] = await this.db
       .select({ n: count() })

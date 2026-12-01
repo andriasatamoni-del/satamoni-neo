@@ -52,7 +52,7 @@ export const STAFF_ROUTES = [
   { path: "/branches", perm: [P.BRANCHES_VIEW, P.BRANCHES_MANAGE], nav: { label: "الفروع", icon: BuildingIcon } },
   {
     path: "/inventory",
-    perm: [P.INVENTORY_ITEMS_VIEW, P.INVENTORY_ITEMS_MANAGE],
+    perm: [P.INVENTORY_ITEMS_VIEW, P.INVENTORY_ITEMS_MANAGE, P.INVENTORY_OPENING_BALANCE, P.INVENTORY_OPENING_BALANCE_REVERSE],
     nav: { label: "المخزون", icon: BoxIcon },
   },
   {
