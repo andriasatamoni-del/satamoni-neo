@@ -8,6 +8,7 @@ import {
   CardIcon,
   CartIcon,
   ChartIcon,
+  ClockIcon,
   ClipboardIcon,
   CoinsIcon,
   FactoryIcon,
@@ -42,6 +43,11 @@ export const STAFF_ROUTES = [
   { path: "/", perm: null, nav: { label: "الرئيسية", icon: HomeIcon, end: true } },
   { path: "/me", perm: [P.HR_SELF_VIEW, P.HR_SELF_LEAVE_MANAGE], nav: { label: "بياناتي", icon: UserCircleIcon } },
   { path: "/orders", perm: [P.ORDERS_VIEW, P.ORDERS_CREATE], nav: { label: "الطلبات (POS)", icon: CartIcon } },
+  {
+    path: "/order-tracking",
+    perm: [P.ORDERS_VIEW, P.ORDERS_CREATE],
+    nav: { label: "متابعة الطلبات", icon: ClockIcon },
+  },
   { path: "/kds", perm: [P.KITCHEN_VIEW], nav: { label: "شاشة المطبخ", icon: FireIcon } },
   {
     path: "/crm",

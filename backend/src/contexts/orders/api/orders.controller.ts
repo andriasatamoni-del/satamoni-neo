@@ -6,6 +6,8 @@ import { UpdateOrderStatusHandler } from "../application/commands/update-order-s
 import { AdvanceKitchenStatusHandler } from "../application/commands/advance-kitchen-status.handler";
 import { ListOrdersHandler } from "../application/queries/list-orders.handler";
 import { ListKdsBoardHandler } from "../application/queries/list-kds-board.handler";
+import { GetOrderTrackingHandler } from "../application/queries/get-order-tracking.handler";
+import { OrderTrackingQueryDto } from "./dto/order-tracking-query.dto";
 import { RegisterOrderDto } from "./dto/register-order.dto";
 import { UpdateOrderStatusDto } from "./dto/update-order-status.dto";
 import { AdvanceKitchenStatusDto } from "./dto/advance-kitchen-status.dto";
@@ -21,11 +23,13 @@ import {
   scopedBranchId,
   type BranchScope,
 } from "../../../shared/authorization/branch-scope";
-import { listResponse, splitListQuery } from "../../../shared/http/list-query.dto";
+import { listResponse, MAX_PAGE_LIMIT, splitListQuery } from "../../../shared/http/list-query.dto";
 import { ListOrdersQueryDto } from "./dto/list-orders-query.dto";
 import { OrdersDomainErrorFilter } from "./filters/domain-error.filter";
 import type { Order } from "../domain/order.aggregate";
 import { PERMISSION } from "../../identity-access/domain/permission";
+
+const TRACKING_PAGE_LIMIT = 50;
 
 @Controller("orders")
 @UseGuards(JwtAuthGuard, PermissionsGuard, BranchScopeGuard)
@@ -38,7 +42,8 @@ export class OrdersController {
     private readonly updateOrderStatus: UpdateOrderStatusHandler,
     private readonly advanceKitchenStatus: AdvanceKitchenStatusHandler,
     private readonly listOrders: ListOrdersHandler,
-    private readonly listKdsBoard: ListKdsBoardHandler
+    private readonly listKdsBoard: ListKdsBoardHandler,
+    private readonly getOrderTracking: GetOrderTrackingHandler
   ) {}
 
   @Get()
@@ -47,6 +52,15 @@ export class OrdersController {
     const { page, filter } = splitListQuery(query);
     const { orders, total } = await this.listOrders.execute({ ...filter, branchId: scopedBranchId(scope, filter.branchId) }, page);
     return listResponse(orders.map(toPublicOrder), total, page);
+  }
+
+  @Get("tracking")
+  @RequirePermission(PERMISSION.ORDERS_VIEW, PERMISSION.ORDERS_CREATE)
+  async tracking(@Query() query: OrderTrackingQueryDto, @CurrentBranchScope() scope: BranchScope) {
+    const { paginate: _paginate, limit, offset, sort: _sort, order: _order, ...filter } = query;
+    const page = { limit: Math.min(Math.max(limit ?? TRACKING_PAGE_LIMIT, 1), MAX_PAGE_LIMIT), offset: Math.max(offset ?? 0, 0) };
+    const { orders, ...rest } = await this.getOrderTracking.execute({ ...filter, branchId: scopedBranchId(scope, filter.branchId) }, page);
+    return { ...rest, items: orders, limit: page.limit, offset: page.offset };
   }
 
   @Get("kitchen-board")
