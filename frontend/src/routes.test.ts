@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STAFF_ROUTES, canOpenPath, canOpenRoute, navItemsFor } from "./routes";
 import { SEEDED_ROLES, seededUser } from "./test/seedRoles";
+import { PERMISSION } from "./shared/auth/permissions";
 
 const navPaths = (role: string) => navItemsFor(seededUser(role)).map((i) => i.to);
 
@@ -44,6 +45,18 @@ describe("sidebar per seeded role", () => {
   it("cashier and branch manager reach the kitchen screen from the sidebar", () => {
     expect(navPaths("cashier")).toContain("/kds");
     expect(navPaths("branch_manager")).toContain("/kds");
+  });
+
+  it("cashier and branch manager reach order tracking from the sidebar", () => {
+    expect(navPaths("cashier")).toContain("/order-tracking");
+    expect(navPaths("branch_manager")).toContain("/order-tracking");
+    expect(navPaths("kitchen")).not.toContain("/order-tracking");
+  });
+
+  it("callcenter reaches order tracking once it holds the order permissions migration 0021 grants", () => {
+    const callcenter = seededUser("callcenter");
+    const withOrders = { ...callcenter, permissions: [...callcenter.permissions, PERMISSION.ORDERS_VIEW, PERMISSION.ORDERS_CREATE] };
+    expect(navItemsFor(withOrders).map((i) => i.to)).toContain("/order-tracking");
   });
 
   it("driver sees system settings but no POS", () => {

@@ -15,6 +15,9 @@ import { AdvanceKitchenStatusHandler } from "./application/commands/advance-kitc
 import { SubmitOrderRatingHandler } from "./application/commands/submit-order-rating.handler";
 import { ListOrdersHandler } from "./application/queries/list-orders.handler";
 import { ListKdsBoardHandler } from "./application/queries/list-kds-board.handler";
+import { GetOrderTrackingHandler } from "./application/queries/get-order-tracking.handler";
+import { ORDER_TRACKING_READER } from "./domain/ports/order-tracking-reader.port";
+import { OrderTrackingReader } from "./infrastructure/persistence/order-tracking.reader";
 import { GetPublicOrderRatingHandler } from "./application/queries/get-public-order-rating.handler";
 import { SyncOrderPaymentMethodHandler } from "./application/commands/sync-order-payment-method.handler";
 import { EventBusService } from "../../shared/events/event-bus.service";
@@ -35,6 +38,7 @@ import type { OrderCancelledEvent } from "./domain/events/order-cancelled.event"
     OrderLiveFeed,
     { provide: ORDER_REPOSITORY, useClass: OrderRepository },
     { provide: ORDER_RATING_REPOSITORY, useClass: OrderRatingRepository },
+    { provide: ORDER_TRACKING_READER, useClass: OrderTrackingReader },
     RegisterOrderHandler,
     CancelOrderHandler,
     UpdateOrderStatusHandler,
@@ -43,6 +47,7 @@ import type { OrderCancelledEvent } from "./domain/events/order-cancelled.event"
     SyncOrderPaymentMethodHandler,
     ListOrdersHandler,
     ListKdsBoardHandler,
+    GetOrderTrackingHandler,
     GetPublicOrderRatingHandler,
   ],
   exports: [ORDER_REPOSITORY, RegisterOrderHandler, CancelOrderHandler],
