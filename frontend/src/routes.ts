@@ -7,6 +7,7 @@ import {
   BuildingIcon,
   CardIcon,
   CartIcon,
+  ChatBubbleIcon,
   ChartIcon,
   ClockIcon,
   ClipboardIcon,
@@ -48,6 +49,7 @@ export const STAFF_ROUTES = [
     perm: [P.ORDERS_VIEW, P.ORDERS_CREATE],
     nav: { label: "متابعة الطلبات", icon: ClockIcon },
   },
+  { path: "/callcenter", perm: [P.ORDERS_CALLCENTER_CREATE], nav: { label: "الكول سنتر", icon: ChatBubbleIcon } },
   { path: "/kds", perm: [P.KITCHEN_VIEW], nav: { label: "شاشة المطبخ", icon: FireIcon } },
   {
     path: "/crm",
@@ -55,7 +57,7 @@ export const STAFF_ROUTES = [
     nav: { label: "متابعة العملاء والشكاوى", icon: UsersIcon },
   },
   { path: "/customers", perm: [P.CUSTOMERS_VIEW], nav: { label: "العملاء", icon: UserGroupIcon } },
-  { path: "/branches", perm: [P.BRANCHES_VIEW, P.BRANCHES_MANAGE], nav: { label: "الفروع", icon: BuildingIcon } },
+  { path: "/branches", perm: [P.BRANCHES_VIEW, P.BRANCHES_MANAGE, P.DELIVERY_AREAS_MANAGE], nav: { label: "الفروع", icon: BuildingIcon } },
   {
     path: "/inventory",
     perm: [P.INVENTORY_ITEMS_VIEW, P.INVENTORY_ITEMS_MANAGE],

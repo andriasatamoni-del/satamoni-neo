@@ -16,9 +16,9 @@ export type OrderType = (typeof ORDER_TYPES)[number];
 export const ORDER_STATUSES = ["preparing", "out_for_delivery", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-export const ORDER_SOURCES = ["pos", "website", "whatsapp", "talabat"] as const;
+export const ORDER_SOURCES = ["pos", "website", "whatsapp", "talabat", "callcenter"] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
-export const POS_ORDER_SOURCES = ["pos", "talabat"] as const satisfies readonly OrderSource[];
+export const POS_ORDER_SOURCES = ["pos", "talabat", "callcenter"] as const satisfies readonly OrderSource[];
 export type PosOrderSource = (typeof POS_ORDER_SOURCES)[number];
 
 export const KITCHEN_STATUSES = ["NEW", "ACCEPTED", "PREPARING", "READY"] as const;
@@ -82,6 +82,9 @@ export interface OrderProps {
   clientRequestId: string | null;
   source: OrderSource;
   customerNotes: string | null;
+  deliveryFee: number;
+  deliveryAreaId: string | null;
+  expectedDeliveryAt: Date | null;
 }
 
 export class Order {
@@ -106,6 +109,9 @@ export class Order {
     clientRequestId?: string | null;
     source?: OrderSource;
     customerNotes?: string | null;
+    deliveryFee?: number;
+    deliveryAreaId?: string | null;
+    expectedDeliveryAt?: Date | null;
   }): Order {
     if (!ORDER_TYPES.includes(input.orderType as OrderType)) throw new UnknownOrderTypeError(input.orderType);
     if (input.items.length === 0) throw new EmptyOrderError();
@@ -123,7 +129,7 @@ export class Order {
         comboId: isCombo ? i.comboId! : null,
         quantity: i.quantity,
         unitPrice: i.unitPrice,
-        lineTotal: i.quantity * i.unitPrice,
+        lineTotal: roundMoney(i.quantity * i.unitPrice),
         parentLineId: null,
         withoutIngredients,
       };
@@ -136,15 +142,17 @@ export class Order {
           comboId: null,
           quantity: a.quantity,
           unitPrice: a.unitPrice,
-          lineTotal: a.quantity * a.unitPrice,
+          lineTotal: roundMoney(a.quantity * a.unitPrice),
           parentLineId: parent.id,
           withoutIngredients: [],
         };
       });
       return [parent, ...children];
     });
-    const subtotal = items.reduce((sum, i) => sum + i.lineTotal, 0);
-    const discount = Math.min(Math.max(input.discount ?? 0, 0), subtotal);
+    const subtotal = roundMoney(items.reduce((sum, i) => sum + i.lineTotal, 0));
+    const discount = roundMoney(Math.min(Math.max(input.discount ?? 0, 0), subtotal));
+    const isDelivery = input.orderType === "delivery";
+    const deliveryFee = isDelivery ? roundMoney(Math.max(input.deliveryFee ?? 0, 0)) : 0;
 
     return new Order(randomUUID(), {
       branchId: input.branchId,
@@ -157,7 +165,7 @@ export class Order {
       items,
       subtotal,
       discount,
-      total: subtotal - discount,
+      total: roundMoney(subtotal - discount + deliveryFee),
       status: "preparing",
       kitchenStatus: "NEW",
       kitchenAcceptedAt: null,
@@ -170,6 +178,9 @@ export class Order {
       clientRequestId: input.clientRequestId ?? null,
       source: input.source ?? "pos",
       customerNotes: input.customerNotes?.trim() || null,
+      deliveryFee,
+      deliveryAreaId: isDelivery ? (input.deliveryAreaId ?? null) : null,
+      expectedDeliveryAt: input.expectedDeliveryAt ?? null,
     });
   }
 
@@ -223,4 +234,11 @@ export class Order {
   get clientRequestId(): string | null { return this.props.clientRequestId; }
   get source(): OrderSource { return this.props.source; }
   get customerNotes(): string | null { return this.props.customerNotes; }
+  get deliveryFee(): number { return this.props.deliveryFee; }
+  get deliveryAreaId(): string | null { return this.props.deliveryAreaId; }
+  get expectedDeliveryAt(): Date | null { return this.props.expectedDeliveryAt; }
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
 }

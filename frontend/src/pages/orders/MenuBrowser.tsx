@@ -22,7 +22,7 @@ export function MenuBrowser({
   catalog: PosCatalog;
   cart: Cart;
   priceMenu: PriceMenu;
-  onPriceMenuChange: (priceMenu: PriceMenu) => void;
+  onPriceMenuChange?: (priceMenu: PriceMenu) => void;
   onItemClick: (item: MenuItem) => void;
   onComboClick: (combo: Combo) => void;
 }) {
@@ -65,9 +65,11 @@ export function MenuBrowser({
               ))}
             </div>
           )}
-          <PillButton active={isTalabat} onClick={() => onPriceMenuChange(isTalabat ? "regular" : "talabat")} className="ms-auto px-3 text-xs">
-            منيو طلبات
-          </PillButton>
+          {onPriceMenuChange && (
+            <PillButton active={isTalabat} onClick={() => onPriceMenuChange(isTalabat ? "regular" : "talabat")} className="ms-auto px-3 text-xs">
+              منيو طلبات
+            </PillButton>
+          )}
         </div>
 
         {isTalabat && (
