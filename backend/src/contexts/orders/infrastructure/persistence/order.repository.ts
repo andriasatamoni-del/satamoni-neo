@@ -44,6 +44,9 @@ export class OrderRepository implements OrderRepositoryPort {
           delivery_fee: order.deliveryFee,
           delivery_area_id: order.deliveryAreaId,
           expected_delivery_at: order.expectedDeliveryAt,
+          cancellation_reason: order.cancellationReason,
+          cancelled_by: order.cancelledBy,
+          cancelled_at: order.cancelledAt,
         })
         .onConflictDoUpdate({
           target: orders.id,
@@ -52,6 +55,9 @@ export class OrderRepository implements OrderRepositoryPort {
             kitchen_status: order.kitchenStatus,
             kitchen_accepted_at: order.kitchenAcceptedAt,
             kitchen_ready_at: order.kitchenReadyAt,
+            cancellation_reason: order.cancellationReason,
+            cancelled_by: order.cancelledBy,
+            cancelled_at: order.cancelledAt,
           },
         });
 
@@ -183,6 +189,9 @@ export class OrderRepository implements OrderRepositoryPort {
       deliveryFee: Number(row.delivery_fee),
       deliveryAreaId: row.delivery_area_id,
       expectedDeliveryAt: row.expected_delivery_at,
+      cancellationReason: row.cancellation_reason,
+      cancelledBy: row.cancelled_by,
+      cancelledAt: row.cancelled_at,
     });
   }
 }

@@ -318,7 +318,7 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
     );
     expect(tracked.body.customerNotes).toContain("🎁 مكافأة نقاط: بيتزا صغيرة هدية");
 
-    const cancel = await request(server()).patch(`/orders/${res.body.orderId}/cancel`).set(staff());
+    const cancel = await request(server()).patch(`/orders/${res.body.orderId}/cancel`).set(staff()).send({ reason: "العميل لغى الطلب" });
     expect(cancel.status).toBe(200);
     expect(await balance()).toBe(38);
     const history = (await request(server()).get("/loyalty/me").set(customer())).body.history;

@@ -1,5 +1,6 @@
 import { Order } from "../../../src/contexts/orders/domain/order.aggregate";
 import {
+  CancellationReasonRequiredError,
   EmptyOrderError,
   InvalidKitchenStatusTransitionError,
   OrderAlreadyFinalizedError,
@@ -175,6 +176,39 @@ describe("Order aggregate", () => {
       expect(order.subtotal).toBe(37.2);
       expect(order.discount).toBe(0.1);
       expect(order.total).toBe(37.1);
+    });
+  });
+
+  describe("cancel", () => {
+    function newOrder() {
+      return Order.register({ branchId: "branch-1", orderType: "takeaway", items: [{ menuItemId: "item-1", variantId: "variant-1", quantity: 1, unitPrice: 10 }] });
+    }
+
+    it("stores the trimmed reason, who cancelled and when", () => {
+      const order = newOrder();
+      order.cancel({ reason: "  العميل لغى  ", cancelledBy: "manager-1" });
+      expect(order.status).toBe("cancelled");
+      expect(order.cancellationReason).toBe("العميل لغى");
+      expect(order.cancelledBy).toBe("manager-1");
+      expect(order.cancelledAt).toBeInstanceOf(Date);
+    });
+
+    it("refuses an empty or too short reason and leaves the order open", () => {
+      const order = newOrder();
+      expect(() => order.cancel({ reason: "   ", cancelledBy: "manager-1" })).toThrow(CancellationReasonRequiredError);
+      expect(() => order.cancel({ reason: "لا", cancelledBy: "manager-1" })).toThrow(CancellationReasonRequiredError);
+      expect(order.status).toBe("preparing");
+      expect(order.cancellationReason).toBeNull();
+    });
+
+    it("refuses a completed or already cancelled order", () => {
+      const completed = newOrder();
+      completed.setStatus("completed");
+      expect(() => completed.cancel({ reason: "العميل لغى", cancelledBy: "m" })).toThrow(OrderAlreadyFinalizedError);
+      const cancelled = newOrder();
+      cancelled.cancel({ reason: "العميل لغى", cancelledBy: "m" });
+      expect(() => cancelled.cancel({ reason: "سبب تاني", cancelledBy: "m" })).toThrow(OrderAlreadyFinalizedError);
+      expect(cancelled.cancellationReason).toBe("العميل لغى");
     });
   });
 });

@@ -99,6 +99,9 @@ export const orders = pgTable("orders", {
   client_request_id: uuid(),
   source: text().default('pos').notNull(),
   customer_notes: text(),
+  cancellation_reason: text(),
+  cancelled_by: uuid(),
+  cancelled_at: timestamp({ withTimezone: true, mode: "date" }),
   customer_id: uuid(),
   delivery_fee: numeric().default('0').notNull().$type<number>(),
   delivery_area_id: uuid(),
@@ -131,6 +134,11 @@ export const orders = pgTable("orders", {
       name: "orders_delivery_area_id_fkey"
     }).onDelete("set null"),
   check("orders_delivery_fee_non_negative", sql`delivery_fee >= 0`),
+  foreignKey({
+      columns: [table.cancelled_by],
+      foreignColumns: [users.id],
+      name: "orders_cancelled_by_fkey"
+    }),
   foreignKey({
       columns: [table.payment_method_id],
       foreignColumns: [paymentMethods.id],

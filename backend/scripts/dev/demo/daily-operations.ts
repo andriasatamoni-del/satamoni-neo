@@ -258,7 +258,7 @@ async function placeOrder(ctx: SeedContext, day: string, state: BranchDayState, 
 
   if (channel === "pos" && ctx.rand() < 0.03) {
     ctx.clock.advanceMinutes(between(ctx.rand, 2, 6));
-    await handler(ctx, CancelOrderHandler).execute({ orderId: order.id, cancelledBy: state.managerId });
+    await handler(ctx, CancelOrderHandler).execute({ orderId: order.id, reason: "العميل لغى الطلب", cancelledBy: state.managerId });
     await audit(ctx, state.managerId, "POST /orders/:id/cancel", "order", order.id, state.branchId, { reason: "العميل لغى الطلب" });
     count(ctx, "orders:cancelled");
     return null;

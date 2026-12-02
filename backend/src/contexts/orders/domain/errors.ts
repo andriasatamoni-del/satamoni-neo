@@ -38,6 +38,12 @@ export class OrderAlreadyFinalizedError extends ConflictDomainError {
   }
 }
 
+export class CancellationReasonRequiredError extends DomainError {
+  constructor() {
+    super("اكتب سبب الإلغاء");
+  }
+}
+
 export class OrderCancelledError extends ConflictDomainError {
   constructor() {
     super("الطلب ده اتلغى - مينفعش تتابع تحضيره في المطبخ");

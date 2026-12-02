@@ -62,6 +62,7 @@ export interface Order {
   deliveryFee?: number;
   deliveryAreaId?: string | null;
   expectedDeliveryAt?: string | null;
+  cancellationReason?: string | null;
 }
 
 export interface RemovableIngredient { inventoryItemId: string; name: string; }
