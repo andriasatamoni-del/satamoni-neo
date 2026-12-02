@@ -125,16 +125,16 @@ describe("Call center phone orders (strict accounting)", () => {
     const orderId = created.body.id as string;
     expect(await accountBalance(world, "4100")).toBe(salesBefore - 2 * VARIANT_PRICE);
 
-    expect((await request(http).patch(`/orders/${orderId}/cancel`).set(auth(world.tokens.managerB))).status).toBe(404);
+    expect((await request(http).patch(`/orders/${orderId}/cancel`).set(auth(world.tokens.managerB)).send({ reason: "العميل لغى الطلب" })).status).toBe(404);
 
-    const cancelled = await request(http).patch(`/orders/${orderId}/cancel`).set(auth(world.tokens.managerA));
+    const cancelled = await request(http).patch(`/orders/${orderId}/cancel`).set(auth(world.tokens.managerA)).send({ reason: "العميل لغى الطلب" });
     expect(cancelled.status).toBe(200);
     expect(cancelled.body.status).toBe("cancelled");
     expect(await stockOf(world, world.branchA)).toBe(stockBefore);
     expect(await accountBalance(world, "4100")).toBe(salesBefore);
     expect(await ledgerImbalance(world)).toBe(0);
 
-    const again = await request(http).patch(`/orders/${orderId}/cancel`).set(auth(world.tokens.managerA));
+    const again = await request(http).patch(`/orders/${orderId}/cancel`).set(auth(world.tokens.managerA)).send({ reason: "العميل لغى الطلب" });
     expect(again.status).toBe(409);
     expect(await accountBalance(world, "4100")).toBe(salesBefore);
     const saleJournals = await journalsFor(world, "order_sale", orderId);
