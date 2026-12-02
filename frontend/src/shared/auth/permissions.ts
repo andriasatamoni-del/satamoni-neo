@@ -24,6 +24,8 @@ export const PERMISSION = {
   INVENTORY_MOVEMENTS_RECORD: "inventory.movements.record",
   INVENTORY_BATCHES_MANAGE: "inventory.batches.manage",
   INVENTORY_TRANSFERS_REGISTER: "inventory.transfers.register",
+  INVENTORY_OPENING_BALANCE: "inventory.opening_balance",
+  INVENTORY_OPENING_BALANCE_REVERSE: "inventory.opening_balance.reverse",
   CATALOG_ITEMS_VIEW: "catalog.items.view",
   CATALOG_ITEMS_MANAGE: "catalog.items.manage",
   CATALOG_RECIPES_MANAGE: "catalog.recipes.manage",

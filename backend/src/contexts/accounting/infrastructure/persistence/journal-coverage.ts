@@ -4,18 +4,11 @@ import type { Executor } from "../../../../shared/database/database.token";
 import { businessDateString } from "../../../../shared/time/business-date";
 import { goodsReceiptItems, goodsReceipts } from "../../../procurement/infrastructure/persistence/procurement.tables";
 import { orders } from "../../../orders/infrastructure/persistence/orders.tables";
-import { stockMovements } from "../../../inventory/infrastructure/persistence/inventory.tables";
+import { openingBalances, stockMovements } from "../../../inventory/infrastructure/persistence/inventory.tables";
 import { payrollRuns } from "../../../hr-payroll/infrastructure/persistence/hr-payroll.tables";
 import { paymentAdjustmentRequests, payments } from "../../../payment-control/infrastructure/persistence/payment-control.tables";
 import { accounts, journalEntries } from "./accounting.tables";
 
-// Phase 3.1 (BL-08) - reconciliation of business transactions against their mandatory journals.
-//
-// Read-only. Reports every business transaction that SHOULD have a journal (or a reversal) according to the approved accounting
-// rules but does not. It is the safety net behind the transactional posting: in strict mode gaps cannot appear for new
-// transactions; in deferred mode (or for history produced by the pre-fix code) this report is the durable, queryable record of what is
-// still missing, and the repair service consumes it. Legacy-imported rows (legacy_*_id not null) are excluded: their journals come
-// from the accounting legacy import, not from the automatic posting.
 export type GapKind =
   | "order_sale"
   | "order_cogs"
@@ -23,17 +16,16 @@ export type GapKind =
   | "goods_receipt_ap"
   | "payroll_posting"
   | "payroll_cancellation_unreversed"
-  | "payment_adjustment";
+  | "payment_adjustment"
+  | "opening_balance"
+  | "opening_balance_reversal_unreversed";
 
 export interface JournalGap {
   kind: GapKind;
-  /** journal source type that is missing (or that must be reversed) */
   sourceType: string;
-  /** business transaction id (order id, goods receipt id, payroll run id, adjustment request id) */
   sourceId: string;
   branchId: string | null;
   occurredAt: Date;
-  /** Cairo business date of the transaction */
   businessDate: string;
   amount: number;
   reason: string;
@@ -47,9 +39,10 @@ export const ALL_GAP_KINDS: GapKind[] = [
   "payroll_posting",
   "payroll_cancellation_unreversed",
   "payment_adjustment",
+  "opening_balance",
+  "opening_balance_reversal_unreversed",
 ];
 
-// "no journal with this source exists" - the business id is uuid, journal_entries.source_id is text
 function notJournaled(db: Executor, sourceType: string, sourceId: AnyPgColumn): SQL {
   return notExists(
     db
@@ -231,10 +224,46 @@ export async function findJournalGaps(
     for (const r of rows) push("payment_adjustment", "payment_adjustment", r, "تعديل دفع معتمد بفرق مبلغ ومفيهوش قيد تصحيح");
   }
 
+  if (kinds.has("opening_balance")) {
+    const at = sql<Date>`COALESCE(${openingBalances.posted_at}, ${openingBalances.created_at})`.mapWith(openingBalances.created_at);
+    const rows = await db
+      .select({ id: openingBalances.id, branch_id: openingBalances.branch_id, at, amount: openingBalances.total_value })
+      .from(openingBalances)
+      .where(
+        and(
+          eq(openingBalances.status, "POSTED"),
+          gt(openingBalances.total_value, 0),
+          notJournaled(db, "opening_balance", openingBalances.id),
+          branch ? eq(openingBalances.branch_id, branch) : undefined
+        )
+      )
+      .orderBy(at)
+      .limit(limit);
+    for (const r of rows) push("opening_balance", "opening_balance", r, "رصيد أول المدة مترحّل ومفيهوش قيد مخزون/أرصدة افتتاحية");
+  }
+
+  if (kinds.has("opening_balance_reversal_unreversed")) {
+    const at = sql<Date>`COALESCE(${openingBalances.reversed_at}, ${openingBalances.created_at})`.mapWith(openingBalances.created_at);
+    const rows = await db
+      .select({ id: openingBalances.id, branch_id: openingBalances.branch_id, at, amount: openingBalances.total_value })
+      .from(openingBalances)
+      .innerJoin(
+        journalEntries,
+        and(
+          eq(journalEntries.source_type, "opening_balance"),
+          eq(journalEntries.source_id, sql`${openingBalances.id}::text`),
+          eq(journalEntries.status, "POSTED")
+        )
+      )
+      .where(and(eq(openingBalances.status, "REVERSED"), branch ? eq(openingBalances.branch_id, branch) : undefined))
+      .orderBy(at)
+      .limit(limit);
+    for (const r of rows) push("opening_balance_reversal_unreversed", "opening_balance", r, "رصيد أول المدة اتعكس والقيد بتاعه لسه مش معكوس");
+  }
+
   return gaps;
 }
 
-// Required chart-of-accounts mappings for the Release-1 automatic postings
 export const REQUIRED_ACCOUNTS: { code: string; purpose: string }[] = [
   { code: "1100", purpose: "الكاش - قيد البيع وتصحيح الدفع" },
   { code: "4100", purpose: "إيراد المبيعات - قيد البيع" },
@@ -244,6 +273,7 @@ export const REQUIRED_ACCOUNTS: { code: string; purpose: string }[] = [
   { code: "2400", purpose: "رواتب مستحقة - اعتماد الرواتب" },
   { code: "6100", purpose: "مصروف الرواتب - اعتماد الرواتب" },
   { code: "6950", purpose: "فروق كاش - تصحيح الدفع وفروق الشيفت والسائقين" },
+  { code: "3300", purpose: "أرصدة افتتاحية (حقوق ملكية) - رصيد أول المدة للمخزون" },
 ];
 
 export async function checkChartOfAccounts(db: Executor): Promise<{ code: string; purpose: string; present: boolean }[]> {
