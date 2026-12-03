@@ -11,6 +11,8 @@
  * الشيتات المستخدمة: «المكونات»، «المنيو»، «الريسبي»، «أسعار طلبات».
  */
 import ExcelJS from "exceljs";
+import { existsSync, readdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 const API = process.env.IMPORT_API ?? "http://localhost:4100";
 const EMAIL = process.env.IMPORT_EMAIL ?? "admin@satamoni.dev";
@@ -86,9 +88,28 @@ async function api<T = any>(method: string, path: string, body?: unknown): Promi
   return (text ? JSON.parse(text) : null) as T;
 }
 
+// المسار ممكن ييجي فيه \\ مكررة من pnpm، أو نسبي لفولدر المشروع، أو ويندوز مخبي الامتداد (menu.xlsx.xlsx)
+function findFile(arg: string): string {
+  const cleaned = arg.replace(/\\{2,}/g, "\\");
+  const base = process.env.INIT_CWD ?? process.cwd();
+  const candidates = [cleaned, resolve(base, cleaned)].flatMap((p) => [p, `${p}.xlsx`]);
+  const found = candidates.find((p) => existsSync(p));
+  if (found) return found;
+  const dir = dirname(resolve(base, cleaned));
+  let hint = "";
+  try {
+    const xlsx = readdirSync(dir).filter((f) => /\.xlsx$/i.test(f));
+    hint = xlsx.length ? `\nملفات الإكسيل الموجودة في ${dir}:\n- ${xlsx.join("\n- ")}` : `\nمفيش ملفات إكسيل في ${dir}`;
+  } catch {
+    hint = `\nالفولدر ${dir} مش موجود`;
+  }
+  throw new Error(`مش لاقي الملف: ${cleaned}${hint}`);
+}
+
 async function main(): Promise<void> {
-  const file = process.argv[2];
-  if (!file) throw new Error('حدد مسار ملف الإكسيل: pnpm import:menu "D:\\...\\file.xlsx"');
+  const arg = process.argv[2];
+  if (!arg) throw new Error('حدد مسار ملف الإكسيل: pnpm import:menu "D:\\...\\file.xlsx"');
+  const file = findFile(arg);
   const sheets = await readSheets(file, { "المكونات": 1, "المنيو": 1, "الريسبي": 1, "أسعار طلبات": 10 });
 
   const ingredients = sheets["المكونات"]
