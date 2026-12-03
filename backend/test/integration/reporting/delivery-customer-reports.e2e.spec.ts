@@ -101,7 +101,7 @@ describe("Reporting - تقارير التوصيل والعملاء والمصر�
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ branchId, orderType: "delivery", customerName: "عميل-جست", customerPhone, items: [{ variantId, quantity: 1 }] });
     orderAId = orderARes.body.id;
-    for (const status of ["ACCEPTED", "PREPARING", "READY"]) {
+    for (const status of ["READY"]) {
       await request(app.getHttpServer())
         .patch(`/orders/${orderAId}/kitchen-status`)
         .set("Authorization", `Bearer ${adminToken}`)

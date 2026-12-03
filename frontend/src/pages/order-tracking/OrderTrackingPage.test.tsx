@@ -45,7 +45,7 @@ const assignment = (status: string, extra: Partial<NonNullable<TrackedOrder["ass
 const ORDERS = [
   order("aaaaaaaa-new", { orderType: "takeaway" }),
   order("bbbbbbbb-ready", { stage: "ready", kitchenStatus: "READY", assignment: assignment("ASSIGNED") }),
-  order("cccccccc-late", { stage: "preparing", kitchenStatus: "ACCEPTED", createdAt: minutesAgo(70) }),
+  order("cccccccc-late", { stage: "preparing", kitchenStatus: "PREPARING", createdAt: minutesAgo(70) }),
   order("dddddddd-done", {
     stage: "collected", status: "completed", kitchenStatus: "READY",
     assignment: assignment("DELIVERED", { id: "assign-2", deliveredAt: minutesAgo(1), settled: true }),
@@ -125,7 +125,7 @@ describe("OrderTrackingPage", () => {
       ]);
     });
 
-    expect(within(row("aaaaaaaa-new")).getByRole("button", { name: "قبول" })).toBeInTheDocument();
+    expect(within(row("aaaaaaaa-new")).getByRole("button", { name: "قبول وطباعة" })).toBeInTheDocument();
     expect(within(row("aaaaaaaa-new")).getByRole("button", { name: "تم التسليم" })).toBeInTheDocument();
     expect(within(row("cccccccc-late")).getByRole("button", { name: "تعيين" })).toBeInTheDocument();
     expect(within(row("dddddddd-done")).queryAllByRole("button")).toHaveLength(0);
@@ -147,7 +147,7 @@ describe("OrderTrackingPage", () => {
     renderWithAuth(<OrderTrackingPage />, { user: seededUser("cashier") });
 
     const newRow = await screen.findByTestId("tracking-row-aaaaaaaa-new");
-    expect(within(newRow).getByRole("button", { name: "قبول" })).toBeInTheDocument();
+    expect(within(newRow).getByRole("button", { name: "قبول وطباعة" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "خرج مع الطيار" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "تم التسليم" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "تعيين" })).not.toBeInTheDocument();

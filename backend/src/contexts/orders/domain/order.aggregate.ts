@@ -22,9 +22,13 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const ORDER_SOURCES = ["pos", "website", "whatsapp", "talabat", "callcenter"] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
 export const POS_ORDER_SOURCES = ["pos", "talabat", "callcenter"] as const satisfies readonly OrderSource[];
+// طلبات جاية من برّه الكاشير (موقع/واتساب/كول سنتر) بتبدأ NEW ومحتاجة حد يقبلها (الكاشير أو شاشة المطبخ)؛
+// أي طلب الكاشير بيسجّله بنفسه يعتبر مقبول من أول لحظة فبيبدأ PREPARING ويتطبع فورًا
+export const REMOTE_ORDER_SOURCES = ["website", "whatsapp", "callcenter"] as const satisfies readonly OrderSource[];
 export type PosOrderSource = (typeof POS_ORDER_SOURCES)[number];
 
-export const KITCHEN_STATUSES = ["NEW", "ACCEPTED", "PREPARING", "READY"] as const;
+// مفيش خطوة "مقبول" في النص: قبول الطلب = بدء التحضير + طباعة تذكرة المطبخ فورًا
+export const KITCHEN_STATUSES = ["NEW", "PREPARING", "READY"] as const;
 export type KitchenStatus = (typeof KITCHEN_STATUSES)[number];
 
 export interface OrderAddonInput {
@@ -158,6 +162,7 @@ export class Order {
     const subtotal = roundMoney(items.reduce((sum, i) => sum + i.lineTotal, 0));
     const discount = roundMoney(Math.min(Math.max(input.discount ?? 0, 0), subtotal));
     const isDelivery = input.orderType === "delivery";
+    const needsAcceptance = (REMOTE_ORDER_SOURCES as readonly string[]).includes(input.source ?? "pos");
     const deliveryFee = isDelivery ? roundMoney(Math.max(input.deliveryFee ?? 0, 0)) : 0;
 
     return new Order(randomUUID(), {
@@ -173,8 +178,8 @@ export class Order {
       discount,
       total: roundMoney(subtotal - discount + deliveryFee),
       status: "preparing",
-      kitchenStatus: "NEW",
-      kitchenAcceptedAt: null,
+      kitchenStatus: needsAcceptance ? "NEW" : "PREPARING",
+      kitchenAcceptedAt: needsAcceptance ? null : new Date(),
       kitchenReadyAt: null,
       createdBy: input.createdBy ?? null,
       createdAt: new Date(),
@@ -223,7 +228,7 @@ export class Order {
     if (nextIdx !== currentIdx + 1) throw new InvalidKitchenStatusTransitionError();
 
     this.props.kitchenStatus = status as KitchenStatus;
-    if (status === "ACCEPTED") this.props.kitchenAcceptedAt = new Date();
+    if (status === "PREPARING") this.props.kitchenAcceptedAt = new Date();
     if (status === "READY") this.props.kitchenReadyAt = new Date();
   }
 

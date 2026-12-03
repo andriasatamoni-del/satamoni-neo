@@ -54,7 +54,7 @@ describe("Order aggregate", () => {
     expect(order.subtotal).toBe(130);
     expect(order.total).toBe(120);
     expect(order.status).toBe("preparing");
-    expect(order.kitchenStatus).toBe("NEW");
+    expect(order.kitchenStatus).toBe("PREPARING");
   });
 
   it("بيحفظ clientRequestId لو اتبعت (وضع الكاشير الأوفلاين) وبيفضل null لو معندوش", () => {
@@ -105,9 +105,9 @@ describe("Order aggregate", () => {
   });
 
   describe("advanceKitchenStatus", () => {
-    function newOrder() {
+    function newOrder(source: "pos" | "website" | "whatsapp" | "callcenter" | "talabat" = "website") {
       return Order.register({
-        branchId: "branch-1", orderType: "takeaway",
+        branchId: "branch-1", orderType: "takeaway", source,
         items: [{ menuItemId: "item-1", variantId: "variant-1", quantity: 1, unitPrice: 10 }],
       });
     }
@@ -116,41 +116,54 @@ describe("Order aggregate", () => {
       expect(() => newOrder().advanceKitchenStatus("ghost")).toThrow(UnknownKitchenStatusError);
     });
 
-    it("بيتقدّم خطوة بخطوة (NEW->ACCEPTED->PREPARING->READY) ويسجّل توقيتات القبول والجاهزية", () => {
-      const order = newOrder();
-      order.advanceKitchenStatus("ACCEPTED");
-      expect(order.kitchenStatus).toBe("ACCEPTED");
-      expect(order.kitchenAcceptedAt).not.toBeNull();
+    it.each(["website", "whatsapp", "callcenter"] as const)("طلب %s بيبدأ NEW ومستني قبول", (source) => {
+      const order = newOrder(source);
+      expect(order.kitchenStatus).toBe("NEW");
+      expect(order.kitchenAcceptedAt).toBeNull();
+    });
 
+    it.each(["pos", "talabat"] as const)("طلب الكاشير (%s) بيبدأ PREPARING على طول لأنه مقبول من أول لحظة", (source) => {
+      const order = newOrder(source);
+      expect(order.kitchenStatus).toBe("PREPARING");
+      expect(order.kitchenAcceptedAt).not.toBeNull();
+    });
+
+    it("القبول بينقل NEW لـPREPARING مباشرة (مفيش خطوة مقبول في النص) ويسجّل توقيت القبول والجاهزية", () => {
+      const order = newOrder();
       order.advanceKitchenStatus("PREPARING");
       expect(order.kitchenStatus).toBe("PREPARING");
+      expect(order.kitchenAcceptedAt).not.toBeNull();
 
       order.advanceKitchenStatus("READY");
       expect(order.kitchenStatus).toBe("READY");
       expect(order.kitchenReadyAt).not.toBeNull();
     });
 
-    it("بيرفض تخطّي خطوة (NEW مباشرة لـPREPARING)", () => {
-      expect(() => newOrder().advanceKitchenStatus("PREPARING")).toThrow(InvalidKitchenStatusTransitionError);
+    it("ACCEPTED مبقتش حالة معروفة", () => {
+      expect(() => newOrder().advanceKitchenStatus("ACCEPTED")).toThrow(UnknownKitchenStatusError);
+    });
+
+    it("بيرفض تخطّي خطوة (NEW مباشرة لـREADY)", () => {
+      expect(() => newOrder().advanceKitchenStatus("READY")).toThrow(InvalidKitchenStatusTransitionError);
     });
 
     it("بيرفض الرجوع لورا", () => {
       const order = newOrder();
-      order.advanceKitchenStatus("ACCEPTED");
+      order.advanceKitchenStatus("PREPARING");
       expect(() => order.advanceKitchenStatus("NEW")).toThrow(InvalidKitchenStatusTransitionError);
     });
 
     it("مش مرتبطة بـstatus - بتتقدّم حتى لو الطلب completed", () => {
       const order = newOrder();
       order.setStatus("completed");
-      order.advanceKitchenStatus("ACCEPTED");
-      expect(order.kitchenStatus).toBe("ACCEPTED");
+      order.advanceKitchenStatus("PREPARING");
+      expect(order.kitchenStatus).toBe("PREPARING");
     });
 
     it("بيرفض أي تقدّم لو الطلب اتلغى", () => {
       const order = newOrder();
       order.setStatus("cancelled");
-      expect(() => order.advanceKitchenStatus("ACCEPTED")).toThrow(OrderCancelledError);
+      expect(() => order.advanceKitchenStatus("PREPARING")).toThrow(OrderCancelledError);
     });
   });
 

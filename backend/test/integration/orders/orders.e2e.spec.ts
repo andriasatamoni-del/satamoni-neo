@@ -133,7 +133,7 @@ describe("Orders - /orders (e2e ضد تطبيق حقيقي كامل، بيغطي
     expect(res.status).toBe(201);
     expect(res.body.total).toBe(200);
     expect(res.body.status).toBe("preparing");
-    expect(res.body.kitchenStatus).toBe("NEW");
+    expect(res.body.kitchenStatus).toBe("PREPARING");
 
     const balanceAfter = await request(app.getHttpServer())
       .get(`/inventory/balances?branchId=${branchId}&inventoryItemId=${ingredientItemId}`)
@@ -199,8 +199,9 @@ describe("Orders - /orders (e2e ضد تطبيق حقيقي كامل، بيغطي
     const created = await request(app.getHttpServer())
       .post("/orders")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ branchId, orderType: "dinein", items: [{ variantId: variantWithoutRecipeId, quantity: 1 }] });
+      .send({ branchId, orderType: "dinein", source: "callcenter", items: [{ variantId: variantWithoutRecipeId, quantity: 1 }] });
     const orderId = created.body.id;
+    expect(created.body.kitchenStatus).toBe("NEW");
 
     const boardBefore = await request(app.getHttpServer())
       .get(`/orders/kitchen-board?branchId=${branchId}`)
@@ -210,15 +211,15 @@ describe("Orders - /orders (e2e ضد تطبيق حقيقي كامل، بيغطي
     const skip = await request(app.getHttpServer())
       .patch(`/orders/${orderId}/kitchen-status`)
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ kitchenStatus: "PREPARING" });
+      .send({ kitchenStatus: "READY" });
     expect(skip.status).toBe(400);
 
     const accepted = await request(app.getHttpServer())
       .patch(`/orders/${orderId}/kitchen-status`)
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ kitchenStatus: "ACCEPTED" });
+      .send({ kitchenStatus: "PREPARING" });
     expect(accepted.status).toBe(200);
-    expect(accepted.body.kitchenStatus).toBe("ACCEPTED");
+    expect(accepted.body.kitchenStatus).toBe("PREPARING");
     expect(accepted.body.kitchenAcceptedAt).not.toBeNull();
   });
 

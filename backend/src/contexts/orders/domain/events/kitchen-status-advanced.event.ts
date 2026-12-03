@@ -1,8 +1,7 @@
 import { DomainEvent } from "../../../../shared/events/domain-event";
 
-// بينشر لما تحضير الطلب يتقدّم خطوة (NEW->ACCEPTED->PREPARING->READY) - أول مستهلك حقيقي (TIER3-4):
-// Printing بيشترك فيه عشان يطبع تذاكر مطبخ الصالة لحظة ما الطلب يوصل PREPARING فعليًا (نفس قرار الريبو
-// القديم بالظبط: تذاكر مطبخ الصالة بتتطبع وقت التحضير مش وقت التسجيل، عكس تيك أواي/دليفري)
+// بينشر لما تحضير الطلب يتقدّم خطوة (NEW->PREPARING->READY) - Printing بيشترك فيه عشان
+// يطبع تذاكر المطبخ لحظة قبول طلب جاي من برّه (موقع/واتساب/كول سنتر) أي كان نوعه
 export class KitchenStatusAdvancedEvent extends DomainEvent {
   readonly eventName = "KitchenStatusAdvanced";
 

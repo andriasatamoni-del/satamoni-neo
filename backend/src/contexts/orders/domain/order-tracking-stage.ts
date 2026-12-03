@@ -13,7 +13,7 @@ export function trackingStageOf(order: { status: OrderStatus | string; kitchenSt
   if (order.status === "out_for_delivery") return "on_the_way";
   if (order.dispatchStatus && DISPATCHED_ASSIGNMENT_STATUSES.includes(order.dispatchStatus)) return "on_the_way";
   if (order.kitchenStatus === "READY") return "ready";
-  if (order.kitchenStatus === "ACCEPTED" || order.kitchenStatus === "PREPARING") return "preparing";
+  if (order.kitchenStatus === "PREPARING") return "preparing";
   return "not_started";
 }
 

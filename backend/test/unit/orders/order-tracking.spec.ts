@@ -5,7 +5,6 @@ import type { OrderTrackingReaderPort, OrderTrackingResult } from "../../../src/
 describe("trackingStageOf", () => {
   it.each([
     [{ status: "preparing", kitchenStatus: "NEW" }, "not_started"],
-    [{ status: "preparing", kitchenStatus: "ACCEPTED" }, "preparing"],
     [{ status: "preparing", kitchenStatus: "PREPARING" }, "preparing"],
     [{ status: "preparing", kitchenStatus: "READY" }, "ready"],
     [{ status: "preparing", kitchenStatus: "READY", dispatchStatus: "ASSIGNED" }, "ready"],

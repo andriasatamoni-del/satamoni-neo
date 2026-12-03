@@ -24,7 +24,7 @@ interface KdsOrder {
   orderType: string;
   tableNumber: string | null;
   items: OrderLine[];
-  kitchenStatus: "NEW" | "ACCEPTED" | "PREPARING" | "READY";
+  kitchenStatus: "NEW" | "PREPARING" | "READY";
   kitchenAcceptedAt: string | null;
   kitchenReadyAt: string | null;
   createdAt: string;
@@ -32,10 +32,10 @@ interface KdsOrder {
   customerNotes?: string | null;
 }
 
-const KITCHEN_STATUSES = ["NEW", "ACCEPTED", "PREPARING", "READY"] as const;
-const COLUMN_LABELS: Record<string, string> = { NEW: "جديد", ACCEPTED: "مقبول", PREPARING: "بيتحضّر", READY: "جاهز" };
-const NEXT_ACTION_LABEL: Record<string, string> = { NEW: "قبول الطلب", ACCEPTED: "بدء التحضير", PREPARING: "جاهز" };
-const NEXT_STATUS: Record<string, string> = { NEW: "ACCEPTED", ACCEPTED: "PREPARING", PREPARING: "READY" };
+const KITCHEN_STATUSES = ["NEW", "PREPARING", "READY"] as const;
+const COLUMN_LABELS: Record<string, string> = { NEW: "جديد (مستني قبول)", PREPARING: "بيتحضّر", READY: "جاهز" };
+const NEXT_ACTION_LABEL: Record<string, string> = { NEW: "قبول وطباعة", PREPARING: "جاهز" };
+const NEXT_STATUS: Record<string, string> = { NEW: "PREPARING", PREPARING: "READY" };
 const ORDER_TYPE_LABELS: Record<string, string> = { dinein: "صالة", takeaway: "تيك أواي", delivery: "دليفري" };
 
 function waitTone(referenceIso: string, now: number): "green" | "orange" | "red" {
@@ -135,7 +135,7 @@ export function KdsPage() {
       {!branchId ? (
         <Card><CardBody><EmptyState>اختر فرع الأول عشان تشوف طلباته</EmptyState></CardBody></Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {columns.map(({ status, orders: columnOrders }) => (
             <div key={status} className="rounded-xl bg-slate-100 p-3">
               <div className="mb-3 flex items-center justify-between px-1">

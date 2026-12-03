@@ -32,8 +32,7 @@ const ORDER_TYPE_OPTIONS = [
 ];
 const SOURCE_OPTIONS = [{ value: "pos", label: "الكاشير" }, ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label }))];
 const NEXT_KITCHEN_STEP: Record<string, { status: string; label: string }> = {
-  NEW: { status: "ACCEPTED", label: "قبول" },
-  ACCEPTED: { status: "PREPARING", label: "بدء التحضير" },
+  NEW: { status: "PREPARING", label: "قبول وطباعة" },
   PREPARING: { status: "READY", label: "جاهز" },
 };
 

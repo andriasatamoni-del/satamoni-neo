@@ -144,7 +144,7 @@ export const orders = pgTable("orders", {
       foreignColumns: [paymentMethods.id],
       name: "orders_payment_method_id_fkey"
     }),
-  check("orders_kitchen_status_check", sql`kitchen_status = ANY (ARRAY['NEW'::text, 'ACCEPTED'::text, 'PREPARING'::text, 'READY'::text])`),
+  check("orders_kitchen_status_check", sql`kitchen_status = ANY (ARRAY['NEW'::text, 'PREPARING'::text, 'READY'::text])`),
   check("orders_order_type_check", sql`order_type = ANY (ARRAY['dinein'::text, 'takeaway'::text, 'delivery'::text])`),
   check("orders_source_check", sql`source = ANY (ARRAY['pos'::text, 'website'::text, 'whatsapp'::text, 'talabat'::text, 'callcenter'::text])`),
   check("orders_status_check", sql`status = ANY (ARRAY['preparing'::text, 'out_for_delivery'::text, 'completed'::text, 'cancelled'::text])`),

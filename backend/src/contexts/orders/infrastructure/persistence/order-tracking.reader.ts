@@ -14,7 +14,7 @@ const STAGE = sql<TrackingStage>`CASE
   WHEN ${orders.status} = 'completed' THEN 'collected'
   WHEN ${orders.status} = 'out_for_delivery' OR ${deliveryAssignments.status} IN ('OUT_FOR_DELIVERY', 'DELIVERED') THEN 'on_the_way'
   WHEN ${orders.kitchen_status} = 'READY' THEN 'ready'
-  WHEN ${orders.kitchen_status} IN ('ACCEPTED', 'PREPARING') THEN 'preparing'
+  WHEN ${orders.kitchen_status} = 'PREPARING' THEN 'preparing'
   ELSE 'not_started'
 END`;
 

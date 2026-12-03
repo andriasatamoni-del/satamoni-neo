@@ -102,18 +102,17 @@ describe("GET /orders/tracking", () => {
     const otherDriver = await request(app.getHttpServer()).post("/delivery/drivers").set(auth(managerToken)).send({ name: "طيار-تاني-متابعة", branchId: branchAId });
     otherDriverId = otherDriver.body.id;
 
-    ids.notStarted = await placeOrder(branchAId, { orderType: "takeaway", customerName: "عميل جديد", customerPhone: "01111111111" });
+    ids.notStarted = await placeOrder(branchAId, { orderType: "takeaway", source: "callcenter", customerName: "عميل جديد", customerPhone: "01111111111" });
     ids.preparing = await placeOrder(branchAId, { customerName: "منى", addressDetails: "سموحة شارع 14" });
-    await advanceKitchen(ids.preparing, "ACCEPTED");
     ids.ready = await placeOrder(branchAId);
-    await advanceKitchen(ids.ready, "ACCEPTED", "PREPARING", "READY");
+    await advanceKitchen(ids.ready, "READY");
     await assign(ids.ready, otherDriverId);
     ids.onTheWay = await placeOrder(branchAId);
-    await advanceKitchen(ids.onTheWay, "ACCEPTED", "PREPARING", "READY");
+    await advanceKitchen(ids.onTheWay, "READY");
     await assign(ids.onTheWay, driverId);
     await setStatus(ids.onTheWay, "out_for_delivery");
     ids.collected = await placeOrder(branchAId);
-    await advanceKitchen(ids.collected, "ACCEPTED", "PREPARING", "READY");
+    await advanceKitchen(ids.collected, "READY");
     const collectedAssignment = await assign(ids.collected, driverId);
     await request(app.getHttpServer()).patch(`/delivery/assignments/${collectedAssignment}/status`).set(auth(managerToken)).send({ status: "OUT_FOR_DELIVERY" }).expect(200);
     await request(app.getHttpServer()).patch(`/delivery/assignments/${collectedAssignment}/status`).set(auth(managerToken)).send({ status: "DELIVERED", collectedAmount: 50 }).expect(200);

@@ -54,7 +54,7 @@ describe("Call center phone orders (strict accounting)", () => {
     return request(world.http())
       .post("/orders")
       .set(auth(callcenterToken))
-      .send({ orderType: "delivery", items: [{ variantId: world.variantId, quantity: 2 }], paymentMethodId: world.cashMethodId, ...body });
+      .send({ orderType: "delivery", source: "callcenter", items: [{ variantId: world.variantId, quantity: 2 }], paymentMethodId: world.cashMethodId, ...body });
   }
 
   test("places a delivery order for the chosen branch with the customer's saved address and walks it to delivered", async () => {
@@ -99,7 +99,7 @@ describe("Call center phone orders (strict accounting)", () => {
     expect((await request(http).patch(`/orders/${order.id}/cancel`).set(auth(callcenterToken))).status).toBe(403);
     expect((await request(http).patch(`/orders/${order.id}/status`).set(auth(world.tokens.managerA)).send({ status: "completed" })).status).toBe(404);
 
-    for (const kitchenStatus of ["ACCEPTED", "PREPARING", "READY"]) {
+    for (const kitchenStatus of ["PREPARING", "READY"]) {
       const res = await request(http).patch(`/orders/${order.id}/kitchen-status`).set(auth(world.tokens.cashierB)).send({ kitchenStatus });
       expect(res.status).toBe(200);
     }
