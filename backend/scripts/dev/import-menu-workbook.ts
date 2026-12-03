@@ -72,11 +72,15 @@ let token = "";
 async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   for (let attempt = 0; ; attempt++) {
-    res = await fetch(`${API}${path}`, {
-      method,
-      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    try {
+      res = await fetch(`${API}${path}`, {
+        method,
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new Error(`البرنامج مش شغال على ${API} - شغّل pnpm dev في cmd تاني واستنى لحد ما يقوم، وبعدين جرّب تاني`);
+    }
     // البرنامج بيحد عدد الطلبات في الدقيقة - نستنى ونعيد
     if (res.status !== 429 || attempt >= 20) break;
     const wait = Number(res.headers.get("retry-after")) || 10;
