@@ -18,6 +18,7 @@ export const posSettings = pgTable("pos_settings", {
   sms_confirmations_enabled: boolean().default(false).notNull(),
   sms_rating_requests_enabled: boolean().default(false).notNull(),
   online_ordering_enabled: boolean().default(false).notNull(),
+  dine_in_enabled: boolean().default(false).notNull(),
   loyalty_points_per_egp: numeric().default('0.1').notNull().$type<number>(),
 }, (table) => [
   foreignKey({

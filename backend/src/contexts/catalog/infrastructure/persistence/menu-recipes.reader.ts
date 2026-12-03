@@ -11,6 +11,7 @@ import type {
   MenuRecipeItemFilter,
   MenuRecipeOption,
   MenuRecipesReaderPort,
+  VariantRecipeCost,
 } from "../../domain/ports/menu-recipes-reader.port";
 import { menuCategories, menuItems, menuItemVariants, recipeIngredients, recipes, recipeVersions } from "./catalog.tables";
 
@@ -98,6 +99,32 @@ export class MenuRecipesReader implements MenuRecipesReaderPort {
         variants: (variantsByItem.get(item.id) ?? []).map(({ itemId: _itemId, ...variant }) => ({ ...variant, ready: !!variant.recipeId && ready.has(variant.recipeId) })),
       })),
     };
+  }
+
+  async variantCosts(): Promise<VariantRecipeCost[]> {
+    const rows = await this.db
+      .select({
+        variantId: menuItemVariants.id,
+        quantity: recipeIngredients.quantity,
+        unitCost: inventoryItems.unit_cost,
+      })
+      .from(menuItemVariants)
+      .innerJoin(recipes, and(eq(recipes.id, menuItemVariants.recipe_id), SELLABLE))
+      .innerJoin(recipeVersions, and(eq(recipeVersions.recipe_id, recipes.id), eq(recipeVersions.status, "ACTIVE")))
+      .innerJoin(recipeIngredients, eq(recipeIngredients.recipe_version_id, recipeVersions.id))
+      .innerJoin(inventoryItems, eq(inventoryItems.id, recipeIngredients.ingredient_item_id));
+    const byVariant = new Map<string, { cost: number; missing: boolean }>();
+    for (const r of rows) {
+      const entry = byVariant.get(r.variantId) ?? { cost: 0, missing: false };
+      if (r.unitCost === null) entry.missing = true;
+      else entry.cost += Number(r.quantity) * Number(r.unitCost);
+      byVariant.set(r.variantId, entry);
+    }
+    return [...byVariant].map(([variantId, e]) => ({
+      variantId,
+      cost: e.missing ? null : Math.round(e.cost * 100) / 100,
+      missingCost: e.missing,
+    }));
   }
 
   async options(): Promise<MenuRecipeOption[]> {

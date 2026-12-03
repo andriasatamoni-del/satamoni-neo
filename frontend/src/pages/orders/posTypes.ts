@@ -13,6 +13,8 @@ export interface MenuItem {
   imageUrl: string | null;
   isBest: boolean;
   isActive: boolean;
+  addonCategoryIds?: string[];
+  addonSizeLabel?: string | null;
   variants: MenuItemVariant[];
 }
 export interface ComboItem { variantId: string; quantity: number; }

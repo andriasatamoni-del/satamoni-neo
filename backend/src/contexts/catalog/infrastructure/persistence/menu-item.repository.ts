@@ -26,6 +26,8 @@ export class MenuItemRepository implements MenuItemRepositoryPort {
         legacy_menu_item_id: item.legacyMenuItemId,
         created_at: item.createdAt,
         station_id: item.stationId,
+        addon_category_ids: [...item.addonCategoryIds],
+        addon_size_label: item.addonSizeLabel,
       };
       await tx
         .insert(menuItems)
@@ -41,6 +43,8 @@ export class MenuItemRepository implements MenuItemRepositoryPort {
             is_active: itemRow.is_active,
             awaiting_recipe: itemRow.awaiting_recipe,
             station_id: itemRow.station_id,
+            addon_category_ids: itemRow.addon_category_ids,
+            addon_size_label: itemRow.addon_size_label,
           },
         });
 
@@ -136,6 +140,8 @@ export class MenuItemRepository implements MenuItemRepositoryPort {
       legacyMenuItemId: row.legacy_menu_item_id,
       createdAt: row.created_at,
       stationId: row.station_id,
+      addonCategoryIds: row.addon_category_ids ?? [],
+      addonSizeLabel: row.addon_size_label,
       variants: variantRows.map((v) => ({
         id: v.id,
         label: v.label,

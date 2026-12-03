@@ -2,7 +2,7 @@ import { Badge } from "../../shared/ui/Badge";
 import { Button } from "../../shared/ui/Button";
 import { Card, CardBody } from "../../shared/ui/Card";
 import { Input } from "../../shared/ui/Field";
-import { itemPriceLabel, sellableAddons, sellableVariants, type SellableAddon } from "./menuPricing";
+import { addonsForItem, itemPriceLabel, sellableAddons, sellableVariants, type SellableAddon } from "./menuPricing";
 import { MenuTile, MenuTileGrid } from "./MenuTile";
 import { PillButton } from "./PillButton";
 import { formatPrice, MENU_GROUP_LABELS } from "./posLabels";
@@ -28,8 +28,10 @@ export function MenuBrowser({
 }) {
   const isTalabat = priceMenu === "talabat";
   const menu = useMenuBrowser(isTalabat ? { ...catalog, combos: [] } : catalog);
-  const addons = sellableAddons(catalog.addons, priceMenu);
   const selectedLine = cart.selectedLine;
+  const selectedItem = selectedLine?.variantId ? catalog.items.find((it) => it.variants.some((v) => v.id === selectedLine.variantId)) : undefined;
+  const selectedLabel = selectedItem?.variants.find((v) => v.id === selectedLine?.variantId)?.label;
+  const addons = addonsForItem(sellableAddons(catalog.addons, priceMenu), selectedItem, selectedLabel);
 
   const removable = selectedLine?.variantId ? catalog.removableIngredientsOf(selectedLine.variantId) : [];
   if (selectedLine && (addons.length > 0 || removable.length > 0)) {

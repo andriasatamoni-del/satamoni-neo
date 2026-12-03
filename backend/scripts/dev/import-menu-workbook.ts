@@ -68,6 +68,23 @@ function splitSize(name: string): { base: string; size: string } {
   return { base: name, size: DEFAULT_VARIANT };
 }
 
+// «اضافة مشروم (فطير وسط)» -> أقسام الفطير الحادق، حجم وسط. اللي مش واضح بيتساب يظهر مع الكل (يتعدّل من الشاشة)
+function addonRule(name: string, categoryNames: string[]): { categories: string[]; size: string | null } | null {
+  const tags = [...name.matchAll(/\(([^)]+)\)/g)].map((m) => m[1].trim());
+  const text = tags.join(" ");
+  const size = /(^|\s)(وسط|M|Medium)(\s|$)/i.test(text) ? "وسط" : /(^|\s)(كبير|L|Large)(\s|$)/i.test(text) ? "كبير" : null;
+  const regular = (part: string) => categoryNames.filter((c) => c.includes(part) && !c.includes("صيامي"));
+  const fasting = (part: string) => categoryNames.filter((c) => c.includes(part) && c.includes("صيامي"));
+  let cats: string[] = [];
+  if (/مخصوص/.test(text)) cats = fasting("البيتزا");
+  else if (/بيتزا/.test(text) || /حشو للاطراف/.test(name)) cats = regular("البيتزا");
+  else if (/فطير/.test(text)) cats = regular("الفطير الحادق");
+  else if (/شيكولاتة|قشطة|مكسرات/.test(name)) cats = [...regular("الفطير الحلو"), ...regular("الكريب")];
+  else if (/^صوص/.test(name)) cats = regular("البطاطس");
+  if (cats.length === 0 && !size) return null;
+  return { categories: cats, size };
+}
+
 let token = "";
 async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -205,6 +222,21 @@ async function main(): Promise<void> {
     newItems++;
   }
   console.log(`الأصناف: ${newItems} جديد (من ${items.size})`);
+
+  // 5) الإضافات: تظهر مع أنهي أقسام وأنهي حجم (من اسمها) - بس للإضافات اللي لسه مالهاش قواعد
+  const allItems = await api<{ id: string; name: string; kind: string; addonCategoryIds?: string[]; addonSizeLabel?: string | null }[]>("GET", "/catalog/items?kind=all");
+  let ruled = 0;
+  for (const addon of allItems.filter((i) => i.kind === "addon")) {
+    if ((addon.addonCategoryIds?.length ?? 0) > 0 || addon.addonSizeLabel) continue;
+    const rule = addonRule(addon.name, [...categories.keys()]);
+    if (!rule) continue;
+    await api("PATCH", `/catalog/items/${addon.id}`, {
+      addonCategoryIds: rule.categories.map((c) => categories.get(c)!).filter(Boolean),
+      addonSizeLabel: rule.size,
+    });
+    ruled++;
+  }
+  console.log(`الإضافات: ${ruled} اتربطت بأقسامها وأحجامها`);
   if (warnings.length) console.log(`تنبيهات:\n- ${warnings.join("\n- ")}`);
   console.log("خلص ✔");
 }

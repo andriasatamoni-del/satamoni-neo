@@ -7,6 +7,7 @@ import {
   type MenuRecipeItemFilter,
   type MenuRecipeOption,
   type MenuRecipesReaderPort,
+  type VariantRecipeCost,
 } from "../../domain/ports/menu-recipes-reader.port";
 
 @Injectable()
@@ -23,5 +24,9 @@ export class ListMenuRecipesHandler {
 
   options(): Promise<MenuRecipeOption[]> {
     return this.reader.options();
+  }
+
+  variantCosts(): Promise<VariantRecipeCost[]> {
+    return this.reader.variantCosts();
   }
 }

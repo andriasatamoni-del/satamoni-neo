@@ -225,6 +225,13 @@
       "when": 1796322917963,
       "tag": "0031_kitchen_status_drop_accepted",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796330765245,
+      "tag": "0032_addon_rules_and_dine_in_setting",
+      "breakpoints": true
     }
   ]
 }
