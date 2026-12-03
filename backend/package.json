@@ -13,6 +13,7 @@
     "backup": "ts-node scripts/backup/backup.ts",
     "restore-drill": "ts-node scripts/backup/restore-drill.ts",
     "seed:dev": "ts-node scripts/dev/seed-dev.ts",
+    "import:menu": "ts-node scripts/dev/import-menu-workbook.ts",
     "seed:demo": "ts-node scripts/dev/seed-demo.ts",
     "seed:shifts": "ts-node scripts/dev/seed-shifts.ts",
     "verify-encrypted-backup": "ts-node scripts/backup/verify-encrypted-backup.ts",
