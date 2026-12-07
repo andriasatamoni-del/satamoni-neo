@@ -52,7 +52,7 @@ export const POSTING_ROLES: readonly PostingRoleDefinition[] = [
   { role: POSTING_ROLE.PRODUCTION_VARIANCE, label: "فروق التصنيع والتسوية", legacyCode: "5300", perBranch: false },
   { role: POSTING_ROLE.RETAINED_EARNINGS, label: "الأرباح المرحلة", legacyCode: "3200", perBranch: false },
   { role: POSTING_ROLE.CURRENT_YEAR_RESULT, label: "أرباح (خسائر) العام", legacyCode: null, perBranch: false },
-  { role: POSTING_ROLE.OPENING_BALANCE_EQUITY, label: "أرصدة افتتاحية", legacyCode: null, perBranch: false },
+  { role: POSTING_ROLE.OPENING_BALANCE_EQUITY, label: "أرصدة افتتاحية", legacyCode: "3300", perBranch: false },
   { role: POSTING_ROLE.DELIVERY_FEE_REVENUE, label: "إيراد رسوم التوصيل", legacyCode: null, perBranch: false },
   { role: POSTING_ROLE.SALES_DISCOUNTS, label: "خصومات المبيعات", legacyCode: null, perBranch: false },
   { role: POSTING_ROLE.SALES_RETURNS, label: "مردودات المبيعات", legacyCode: null, perBranch: false },

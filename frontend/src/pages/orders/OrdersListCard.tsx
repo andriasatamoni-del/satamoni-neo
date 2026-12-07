@@ -11,8 +11,9 @@ import { ListFilters } from "../../shared/ui/ListFilters";
 import { Pagination } from "../../shared/ui/Pagination";
 import { EmptyState, TBody, TD, TH, THead, TR, Table } from "../../shared/ui/Table";
 import { useListState } from "../../shared/ui/useListState";
-import { formatPrice, labelOf, ORDER_TYPES, orderTypeLabel, SOURCE_LABELS, STATUS_LABELS } from "./posLabels";
+import { formatClock, formatPrice, labelOf, ORDER_TYPES, orderTypeLabel, SOURCE_LABELS, STATUS_LABELS } from "./posLabels";
 import type { Order, OrderLine } from "./posTypes";
+import { CancelOrderDialog, isCancellable } from "./CancelOrderDialog";
 
 const OFFLINE_REFRESH_MS = 10_000;
 const CLOCK_SKEW_MARGIN_MS = 5 * 60_000;
@@ -48,6 +49,7 @@ export function OrdersListCard({
   const orders = ordersQuery.data?.items ?? [];
   const total = ordersQuery.data?.total ?? 0;
   const newOrders = useIncomingOrders(ordersQuery.data ? orders : undefined);
+  const [cancelling, setCancelling] = useState<Order | null>(null);
 
   const completeOrder = useMutation({
     mutationFn: (id: string) => apiRequest(`/orders/${id}/status`, { method: "PATCH", body: { status: "completed" } }),
@@ -86,11 +88,18 @@ export function OrdersListCard({
                 <TD className="font-bold text-slate-900">{formatPrice(order.total)}</TD>
                 <TD><StatusBadge status={labelOf(STATUS_LABELS, order.status)} /></TD>
                 <TD>
-                  {order.status === "preparing" && canManageOrders && (
-                    <Button size="sm" variant="secondary" onClick={() => completeOrder.mutate(order.id)} disabled={completeOrder.isPending}>
-                      إتمام
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {order.status === "preparing" && canManageOrders && (
+                      <Button size="sm" variant="secondary" onClick={() => completeOrder.mutate(order.id)} disabled={completeOrder.isPending}>
+                        إتمام
+                      </Button>
+                    )}
+                    {isCancellable(order) && canManageOrders && (
+                      <Button size="sm" variant="danger" onClick={() => setCancelling(order)}>
+                        إلغاء
+                      </Button>
+                    )}
+                  </div>
                 </TD>
               </TR>
             ))}
@@ -105,6 +114,16 @@ export function OrdersListCard({
           isFetching={ordersQuery.isFetching}
         />
       </CardBody>
+      {cancelling && (
+        <CancelOrderDialog
+          order={cancelling}
+          onClose={() => setCancelling(null)}
+          onCancelled={() => {
+            setCancelling(null);
+            queryClient.invalidateQueries({ queryKey: ["orders"] });
+          }}
+        />
+      )}
     </Card>
   );
 }
@@ -121,7 +140,7 @@ function OrderTypeBadges({ order }: { order: Order }) {
 }
 
 function OrderContents({ order, describeOrderLine }: { order: Order; describeOrderLine: (line: OrderLine) => string }) {
-  const showWebsiteCustomer = order.source === "website" && (order.customerName || order.customerPhone);
+  const showWebsiteCustomer = (order.source === "website" || order.source === "callcenter") && (order.customerName || order.customerPhone);
   return (
     <>
       {order.items.map((line) => `${describeOrderLine(line)} × ${line.quantity}`).join("، ")}
@@ -132,6 +151,10 @@ function OrderContents({ order, describeOrderLine }: { order: Order; describeOrd
         </p>
       )}
       {order.customerNotes && <p className="mt-1 text-xs font-semibold text-amber-700">📝 {order.customerNotes}</p>}
+      {order.expectedDeliveryAt && <p className="mt-1 text-xs font-semibold text-sky-700">🕒 التوصيل المتوقع {formatClock(order.expectedDeliveryAt)}</p>}
+      {order.status === "cancelled" && order.cancellationReason && (
+        <p className="mt-1 text-xs font-semibold text-red-700">سبب الإلغاء: {order.cancellationReason}</p>
+      )}
     </>
   );
 }

@@ -20,6 +20,8 @@ export interface StorefrontAddon {
   name: string;
   imageUrl: string | null;
   price: number;
+  categoryIds?: string[];
+  sizeLabel?: string | null;
 }
 
 export interface StorefrontItem {
@@ -31,9 +33,12 @@ export interface StorefrontItem {
   variants: StorefrontVariant[];
 }
 
+export type StorefrontMenuGroup = "regular" | "fasting";
+
 export interface StorefrontCategory {
   id: string | null;
   name: string;
+  menuGroup?: StorefrontMenuGroup;
   items: StorefrontItem[];
 }
 
@@ -109,4 +114,19 @@ export function egpPerPoint(pointsPerEgp: number): number {
 
 export function money(value: number): string {
   return `${value.toLocaleString("ar-EG", { maximumFractionDigits: 2 })} ج.م`;
+}
+
+/** Addons that fit an item: the addon's categories (none = all) and its size when the item has several sizes. */
+export function addonsForStorefrontItem(
+  addons: StorefrontAddon[],
+  categoryId: string | null | undefined,
+  item: StorefrontItem,
+  variantLabel: string
+): StorefrontAddon[] {
+  return addons.filter((a) => {
+    const categories = a.categoryIds ?? [];
+    if (categories.length > 0 && (!categoryId || !categories.includes(categoryId))) return false;
+    if (a.sizeLabel && item.variants.length > 1 && a.sizeLabel !== variantLabel) return false;
+    return true;
+  });
 }

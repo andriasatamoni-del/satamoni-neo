@@ -114,7 +114,9 @@ describe("Catalog - category groups: order + archive (e2e)", () => {
     await request(server()).patch(`/catalog/categories/${ids.b}`).set(auth()).send({ isActive: true });
 
     const before = await request(server()).get("/storefront/menu");
-    expect(before.body.categories.map((c: { id: string }) => c.id)).toContain(ids.b);
+    const shown = before.body.categories.find((c: { id: string }) => c.id === ids.b);
+    expect(shown).toBeDefined();
+    expect(["regular", "fasting"]).toContain(shown.menuGroup);
 
     const res = await request(server()).post(`/catalog/categories/${ids.b}/archive`).set(auth());
     expect(res.status).toBe(201);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STAFF_ROUTES, canOpenPath, canOpenRoute, navItemsFor } from "./routes";
 import { SEEDED_ROLES, seededUser } from "./test/seedRoles";
+import { PERMISSION } from "./shared/auth/permissions";
 
 const navPaths = (role: string) => navItemsFor(seededUser(role)).map((i) => i.to);
 
@@ -46,12 +47,31 @@ describe("sidebar per seeded role", () => {
     expect(navPaths("branch_manager")).toContain("/kds");
   });
 
+  it("cashier and branch manager reach order tracking from the sidebar", () => {
+    expect(navPaths("cashier")).toContain("/order-tracking");
+    expect(navPaths("branch_manager")).toContain("/order-tracking");
+    expect(navPaths("kitchen")).not.toContain("/order-tracking");
+  });
+
+  it("callcenter reaches order tracking once it holds the order permissions migration 0021 grants", () => {
+    const callcenter = seededUser("callcenter");
+    const withOrders = { ...callcenter, permissions: [...callcenter.permissions, PERMISSION.ORDERS_VIEW, PERMISSION.ORDERS_CREATE] };
+    expect(navItemsFor(withOrders).map((i) => i.to)).toContain("/order-tracking");
+  });
+
   it("driver sees system settings but no POS", () => {
     expect(navPaths("driver")).toEqual(["/", "/me", "/pos-settings"]);
   });
 
-  it("callcenter sees CRM, customers and the menu", () => {
-    expect(navPaths("callcenter")).toEqual(["/", "/me", "/crm", "/customers", "/catalog"]);
+  it("callcenter sees the call center screen, CRM, customers and the menu", () => {
+    expect(navPaths("callcenter")).toEqual(["/", "/me", "/callcenter", "/crm", "/customers", "/catalog"]);
+  });
+
+  it("only the call center and admin reach the call center screen", () => {
+    expect(navPaths("admin")).toContain("/callcenter");
+    for (const role of ["cashier", "branch_manager", "kitchen", "driver", "employee", "accountant"]) {
+      expect(canOpenPath(seededUser(role), "/callcenter"), role).toBe(false);
+    }
   });
 
   it("every role sees home and their profile", () => {

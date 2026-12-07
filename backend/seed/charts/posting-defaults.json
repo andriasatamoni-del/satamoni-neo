@@ -19,7 +19,7 @@
     { "role": "production_variance", "auto": false, "code": "5.4" },
     { "role": "retained_earnings", "auto": false, "code": "3.3" },
     { "role": "current_year_result", "auto": true, "code": "3.4" },
-    { "role": "opening_balance_equity", "auto": true, "code": "3.5" },
+    { "role": "opening_balance_equity", "auto": false, "code": "3.5" },
     { "role": "delivery_fee_revenue", "auto": true, "code": "4.2" },
     { "role": "sales_discounts", "auto": true, "code": "4.3.1" },
     { "role": "sales_returns", "auto": true, "code": "4.3.2" },

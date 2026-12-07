@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import { RegisterOrderHandler } from "../application/commands/register-order.handler";
 import { CancelOrderHandler } from "../application/commands/cancel-order.handler";
@@ -6,7 +6,10 @@ import { UpdateOrderStatusHandler } from "../application/commands/update-order-s
 import { AdvanceKitchenStatusHandler } from "../application/commands/advance-kitchen-status.handler";
 import { ListOrdersHandler } from "../application/queries/list-orders.handler";
 import { ListKdsBoardHandler } from "../application/queries/list-kds-board.handler";
+import { GetOrderTrackingHandler } from "../application/queries/get-order-tracking.handler";
+import { OrderTrackingQueryDto } from "./dto/order-tracking-query.dto";
 import { RegisterOrderDto } from "./dto/register-order.dto";
+import { CancelOrderDto } from "./dto/cancel-order.dto";
 import { UpdateOrderStatusDto } from "./dto/update-order-status.dto";
 import { AdvanceKitchenStatusDto } from "./dto/advance-kitchen-status.dto";
 import { JwtAuthGuard } from "../../identity-access/api/guards/jwt-auth.guard";
@@ -21,11 +24,13 @@ import {
   scopedBranchId,
   type BranchScope,
 } from "../../../shared/authorization/branch-scope";
-import { listResponse, splitListQuery } from "../../../shared/http/list-query.dto";
+import { listResponse, MAX_PAGE_LIMIT, splitListQuery } from "../../../shared/http/list-query.dto";
 import { ListOrdersQueryDto } from "./dto/list-orders-query.dto";
 import { OrdersDomainErrorFilter } from "./filters/domain-error.filter";
 import type { Order } from "../domain/order.aggregate";
 import { PERMISSION } from "../../identity-access/domain/permission";
+
+const TRACKING_PAGE_LIMIT = 50;
 
 @Controller("orders")
 @UseGuards(JwtAuthGuard, PermissionsGuard, BranchScopeGuard)
@@ -38,7 +43,8 @@ export class OrdersController {
     private readonly updateOrderStatus: UpdateOrderStatusHandler,
     private readonly advanceKitchenStatus: AdvanceKitchenStatusHandler,
     private readonly listOrders: ListOrdersHandler,
-    private readonly listKdsBoard: ListKdsBoardHandler
+    private readonly listKdsBoard: ListKdsBoardHandler,
+    private readonly getOrderTracking: GetOrderTrackingHandler
   ) {}
 
   @Get()
@@ -47,6 +53,15 @@ export class OrdersController {
     const { page, filter } = splitListQuery(query);
     const { orders, total } = await this.listOrders.execute({ ...filter, branchId: scopedBranchId(scope, filter.branchId) }, page);
     return listResponse(orders.map(toPublicOrder), total, page);
+  }
+
+  @Get("tracking")
+  @RequirePermission(PERMISSION.ORDERS_VIEW, PERMISSION.ORDERS_CREATE)
+  async tracking(@Query() query: OrderTrackingQueryDto, @CurrentBranchScope() scope: BranchScope) {
+    const { paginate: _paginate, limit, offset, sort: _sort, order: _order, ...filter } = query;
+    const page = { limit: Math.min(Math.max(limit ?? TRACKING_PAGE_LIMIT, 1), MAX_PAGE_LIMIT), offset: Math.max(offset ?? 0, 0) };
+    const { orders, ...rest } = await this.getOrderTracking.execute({ ...filter, branchId: scopedBranchId(scope, filter.branchId) }, page);
+    return { ...rest, items: orders, limit: page.limit, offset: page.offset };
   }
 
   @Get("kitchen-board")
@@ -60,7 +75,9 @@ export class OrdersController {
   @Post()
   @RequirePermission(PERMISSION.ORDERS_CREATE)
   async create(@Body() dto: RegisterOrderDto, @Req() req: Request & { user: AuthenticatedUser }) {
-    return toPublicOrder(await this.registerOrder.execute({ ...dto, createdBy: req.user.id }));
+    assertMayPlace(dto, req.user);
+    const expectedDeliveryAt = dto.expectedDeliveryAt ? new Date(dto.expectedDeliveryAt) : null;
+    return toPublicOrder(await this.registerOrder.execute({ ...dto, expectedDeliveryAt, createdBy: req.user.id }));
   }
 
   @Patch(":id/status")
@@ -80,8 +97,17 @@ export class OrdersController {
   @Patch(":id/cancel")
   @BranchResource("orders")
   @RequirePermission(PERMISSION.ORDERS_MANAGE)
-  async cancel(@Param("id") id: string, @Req() req: Request & { user: AuthenticatedUser }) {
-    return toPublicOrder(await this.cancelOrder.execute({ orderId: id, cancelledBy: req.user.id }));
+  async cancel(@Param("id") id: string, @Body() dto: CancelOrderDto, @Req() req: Request & { user: AuthenticatedUser }) {
+    return toPublicOrder(await this.cancelOrder.execute({ orderId: id, reason: dto.reason, cancelledBy: req.user.id }));
+  }
+}
+
+function assertMayPlace(dto: RegisterOrderDto, user: AuthenticatedUser): void {
+  if (dto.source === "callcenter" && !user.permissions.has(PERMISSION.ORDERS_CALLCENTER_CREATE)) {
+    throw new ForbiddenException("مش مسموحلك تسجّل طلبات الكول سنتر");
+  }
+  if (dto.deliveryFee !== undefined && !user.permissions.has(PERMISSION.ORDERS_DELIVERY_FEE_OVERRIDE)) {
+    throw new ForbiddenException("مش مسموحلك تعدّل رسوم التوصيل");
   }
 }
 
@@ -124,6 +150,11 @@ function toPublicOrder(order: Order) {
     paymentMethodId: order.paymentMethodId,
     source: order.source,
     customerNotes: order.customerNotes,
+    cancellationReason: order.cancellationReason,
+    cancelledAt: order.cancelledAt,
     addressDetails: order.addressDetails,
+    deliveryFee: order.deliveryFee,
+    deliveryAreaId: order.deliveryAreaId,
+    expectedDeliveryAt: order.expectedDeliveryAt,
   };
 }

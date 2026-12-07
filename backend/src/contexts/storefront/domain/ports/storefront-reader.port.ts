@@ -23,11 +23,16 @@ export interface StorefrontAddon {
   name: string;
   imageUrl: string | null;
   price: number;
+  /** Categories the addon belongs to; empty means every category. */
+  categoryIds: string[];
+  /** Size the addon is limited to; null means every size. */
+  sizeLabel: string | null;
 }
 
 export interface StorefrontCategory {
   id: string | null;
   name: string;
+  menuGroup: "regular" | "fasting";
   items: StorefrontMenuItem[];
 }
 

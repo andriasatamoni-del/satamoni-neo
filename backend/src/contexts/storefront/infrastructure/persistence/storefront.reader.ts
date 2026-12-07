@@ -62,6 +62,7 @@ export class StorefrontReader implements StorefrontReaderPort {
         is_best: menuItems.is_best,
         category_id: menuCategories.id,
         category_name: menuCategories.name,
+        menu_group: menuCategories.menu_group,
       })
       .from(menuItems)
       .leftJoin(menuCategories, eq(menuCategories.id, menuItems.category_id))
@@ -69,10 +70,10 @@ export class StorefrontReader implements StorefrontReaderPort {
         and(
           eq(menuItems.is_active, true),
           eq(menuItems.kind, "item"),
-          or(isNull(menuCategories.id), and(eq(menuCategories.is_active, true), eq(menuCategories.menu_group, "regular")))
+          or(isNull(menuCategories.id), eq(menuCategories.is_active, true))
         )
       )
-      .orderBy(asc(menuCategories.display_order), asc(menuCategories.name), asc(menuItems.name));
+      .orderBy(desc(menuCategories.menu_group), asc(menuCategories.display_order), asc(menuCategories.name), asc(menuItems.name));
     if (items.length === 0) return [];
 
     const ids = items.map((i) => i.id);
@@ -87,7 +88,12 @@ export class StorefrontReader implements StorefrontReaderPort {
       const itemVariants = variants.filter((v) => v.item_id === i.id).map((v) => ({ id: v.id, label: v.label, price: Number(v.price) }));
       if (itemVariants.length === 0) continue;
       const key = i.category_id ?? "__none__";
-      const category = categories.get(key) ?? { id: i.category_id, name: i.category_name ?? "أصناف تانية", items: [] };
+      const category = categories.get(key) ?? {
+        id: i.category_id,
+        name: i.category_name ?? "أصناف تانية",
+        menuGroup: i.menu_group === "fasting" ? ("fasting" as const) : ("regular" as const),
+        items: [],
+      };
       category.items.push({
         id: i.id,
         name: i.name,
@@ -103,12 +109,26 @@ export class StorefrontReader implements StorefrontReaderPort {
 
   async addons(): Promise<StorefrontAddon[]> {
     const rows = await this.db
-      .select({ variant_id: menuItemVariants.id, name: menuItems.name, image_url: menuItems.image_url, price: menuItemVariants.price })
+      .select({
+        variant_id: menuItemVariants.id,
+        name: menuItems.name,
+        image_url: menuItems.image_url,
+        price: menuItemVariants.price,
+        category_ids: menuItems.addon_category_ids,
+        size_label: menuItems.addon_size_label,
+      })
       .from(menuItems)
       .innerJoin(menuItemVariants, eq(menuItemVariants.item_id, menuItems.id))
       .where(and(eq(menuItems.kind, "addon"), eq(menuItems.is_active, true)))
       .orderBy(asc(menuItems.name));
-    return rows.map((r) => ({ variantId: r.variant_id, name: r.name, imageUrl: r.image_url, price: Number(r.price) }));
+    return rows.map((r) => ({
+      variantId: r.variant_id,
+      name: r.name,
+      imageUrl: r.image_url,
+      price: Number(r.price),
+      categoryIds: r.category_ids ?? [],
+      sizeLabel: r.size_label,
+    }));
   }
 
   async combos(): Promise<StorefrontCombo[]> {

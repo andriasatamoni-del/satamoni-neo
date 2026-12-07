@@ -6,7 +6,7 @@ import { AuditLogService } from "../../../../shared/audit/audit-log.service";
 import { businessDate } from "../../../../shared/time/business-date";
 import { goodsReceiptItems, goodsReceipts } from "../../../procurement/infrastructure/persistence/procurement.tables";
 import { orders } from "../../../orders/infrastructure/persistence/orders.tables";
-import { stockMovements } from "../../../inventory/infrastructure/persistence/inventory.tables";
+import { openingBalances, stockMovements } from "../../../inventory/infrastructure/persistence/inventory.tables";
 import { payrollRuns } from "../../../hr-payroll/infrastructure/persistence/hr-payroll.tables";
 import { paymentAdjustmentRequests, payments } from "../../../payment-control/infrastructure/persistence/payment-control.tables";
 import { journalEntries } from "../../infrastructure/persistence/accounting.tables";
@@ -17,6 +17,8 @@ import { PostOrderCogsJournalEntryHandler } from "../commands/post-order-cogs-jo
 import { PostGoodsReceiptApJournalEntryHandler } from "../commands/post-goods-receipt-ap-journal-entry.handler";
 import { PostPayrollJournalEntryHandler } from "../commands/post-payroll-journal-entry.handler";
 import { PostPaymentAdjustmentJournalEntryHandler } from "../commands/post-payment-adjustment-journal-entry.handler";
+import { PostOpeningBalanceJournalEntryHandler } from "../commands/post-opening-balance-journal-entry.handler";
+import { OpeningBalancePostedEvent } from "../../../inventory/domain/events/opening-balance-posted.event";
 import { OrderRegisteredEvent } from "../../../orders/domain/events/order-registered.event";
 import { GoodsReceiptConfirmedEvent } from "../../../procurement/domain/events/goods-receipt-confirmed.event";
 import { PayrollRunApprovedEvent } from "../../../hr-payroll/domain/events/payroll-run-approved.event";
@@ -30,7 +32,7 @@ export interface RepairResult {
   reason?: string;
 }
 
-const AUTO_SOURCE_TYPES = ["order_sale", "order_cogs", "goods_receipt", "payroll_run", "payment_adjustment", "purchase", "cash_drawer_entry", "shift_variance"];
+const AUTO_SOURCE_TYPES = ["order_sale", "order_cogs", "goods_receipt", "payroll_run", "payment_adjustment", "purchase", "cash_drawer_entry", "shift_variance", "opening_balance"];
 
 @Injectable()
 export class AccountingRepairService {
@@ -43,7 +45,8 @@ export class AccountingRepairService {
     private readonly postCogs: PostOrderCogsJournalEntryHandler,
     private readonly postGrn: PostGoodsReceiptApJournalEntryHandler,
     private readonly postPayroll: PostPayrollJournalEntryHandler,
-    private readonly postAdjustment: PostPaymentAdjustmentJournalEntryHandler
+    private readonly postAdjustment: PostPaymentAdjustmentJournalEntryHandler,
+    private readonly postOpeningBalance: PostOpeningBalanceJournalEntryHandler
   ) {}
 
   async readiness(companyId?: string | null) {
@@ -245,6 +248,30 @@ export class AccountingRepairService {
           { entryDate }
         );
         return this.verifyPosted(base, "payment_adjustment", gap.sourceId);
+      }
+      case "opening_balance": {
+        await this.tx.lockRow("opening_balances", gap.sourceId);
+        const [d] = await this.db
+          .select({
+            id: openingBalances.id,
+            branch_id: openingBalances.branch_id,
+            balance_date: openingBalances.balance_date,
+            total_value: openingBalances.total_value,
+            posted_by: openingBalances.posted_by,
+          })
+          .from(openingBalances)
+          .where(and(eq(openingBalances.id, gap.sourceId), eq(openingBalances.status, "POSTED")));
+        if (!d) return { ...base, outcome: "SKIPPED", reason: "المستند مش مترحّل" };
+        await this.postOpeningBalance.handle(
+          new OpeningBalancePostedEvent(d.id, d.branch_id, d.balance_date, Number(d.total_value), d.posted_by),
+          { entryDate: d.balance_date }
+        );
+        return this.verifyPosted(base, "opening_balance", gap.sourceId);
+      }
+      case "opening_balance_reversal_unreversed": {
+        await this.tx.lockRow("opening_balances", gap.sourceId);
+        const outcome = await this.posting.reverseBySource("opening_balance", gap.sourceId, actor, `إصلاح: عكس قيد رصيد أول المدة المعكوس ${gap.sourceId}`);
+        return { ...base, outcome: outcome === "reversed" ? "REVERSED" : "SKIPPED", reason: outcome === "reversed" ? undefined : outcome };
       }
     }
   }

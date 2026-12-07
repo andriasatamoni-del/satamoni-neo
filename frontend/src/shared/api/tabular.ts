@@ -97,3 +97,11 @@ export async function importTabular(path: string, file: File, options: { dryRun:
   if (!res.ok) throw await failure(res);
   return res.json();
 }
+
+export async function previewTabularImport<T>(path: string, file: File, query: TabularQuery = {}): Promise<T> {
+  const body = new FormData();
+  body.append("file", file, file.name);
+  const res = await fetch(tabularUrl(path, "import-preview", query), { method: "POST", headers: authHeaders(), body });
+  if (!res.ok) throw await failure(res);
+  return res.json();
+}

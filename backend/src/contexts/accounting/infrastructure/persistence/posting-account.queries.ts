@@ -42,6 +42,7 @@ export const REQUIRED_POSTING_ROLES: { role: PostingRole; purpose: string }[] = 
   { role: POSTING_ROLE.SALARIES_PAYABLE, purpose: "رواتب مستحقة - اعتماد الرواتب" },
   { role: POSTING_ROLE.SALARIES_EXPENSE, purpose: "مصروف الرواتب - اعتماد الرواتب" },
   { role: POSTING_ROLE.CASH_VARIANCE, purpose: "فروق كاش - تصحيح الدفع وفروق الشيفت والسائقين" },
+  { role: POSTING_ROLE.OPENING_BALANCE_EQUITY, purpose: "أرصدة افتتاحية (حقوق ملكية) - رصيد أول المدة للمخزون" },
 ];
 
 export interface ChartReadinessRow {

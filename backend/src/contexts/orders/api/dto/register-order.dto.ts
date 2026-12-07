@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from "class-validator";
+import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from "class-validator";
 import { ORDER_TYPES, POS_ORDER_SOURCES, type PosOrderSource } from "../../domain/order.aggregate";
 
 export class OrderAddonInputDto {
@@ -57,4 +57,7 @@ export class RegisterOrderDto {
   @IsOptional() @IsUUID() paymentMethodId?: string;
   @IsOptional() @IsUUID() clientRequestId?: string;
   @IsOptional() @IsString() @MaxLength(500) customerNotes?: string;
+  @IsOptional() @IsUUID() deliveryAreaId?: string;
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10000) deliveryFee?: number;
+  @IsOptional() @IsDateString() expectedDeliveryAt?: string;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartLineTotal, itemPriceLabel, needsOptionPicker, sellableAddons, sellableVariants } from "./menuPricing";
+import { addonsForItem, cartLineTotal, itemPriceLabel, needsOptionPicker, sellableAddons, sellableVariants } from "./menuPricing";
 import type { CartLine, MenuItem, MenuItemVariant } from "./posTypes";
 
 function item(variants: MenuItemVariant[]): MenuItem {
@@ -45,7 +45,7 @@ describe("sellableAddons", () => {
   };
 
   it("prices each active addon by the chosen menu", () => {
-    expect(sellableAddons([cheese], "regular")).toEqual([{ menuItemId: "a1", variantId: "av1", name: "جبنة", salePrice: 15 }]);
+    expect(sellableAddons([cheese], "regular")).toEqual([{ menuItemId: "a1", variantId: "av1", name: "جبنة", salePrice: 15, categoryIds: [], sizeLabel: null }]);
     expect(sellableAddons([cheese], "talabat")[0].salePrice).toBe(20);
   });
 
@@ -62,5 +62,24 @@ describe("cartLineTotal", () => {
       without: [],
     };
     expect(cartLineTotal(line)).toBe((50 + 30 + 10) * 2);
+  });
+});
+
+describe("addonsForItem", () => {
+  const base = { menuItemId: "x", variantId: "xv", name: "x", salePrice: 10 };
+  const any = { ...base, menuItemId: "any", categoryIds: [], sizeLabel: null };
+  const pizzaLarge = { ...base, menuItemId: "pl", categoryIds: ["pizza"], sizeLabel: "كبير" };
+  const fries = { ...base, menuItemId: "f", categoryIds: ["fries"], sizeLabel: null };
+  const all = [any, pizzaLarge, fries];
+  const pizza = { categoryId: "pizza", variants: [{ id: "v1", label: "وسط", price: 1, talabatPrice: 1 }, { id: "v2", label: "كبير", price: 2, talabatPrice: 2 }] };
+
+  it("keeps only addons for the item's category and chosen size", () => {
+    expect(addonsForItem(all, pizza, "كبير").map((a) => a.menuItemId)).toEqual(["any", "pl"]);
+    expect(addonsForItem(all, pizza, "وسط").map((a) => a.menuItemId)).toEqual(["any"]);
+  });
+
+  it("ignores the size rule for single-size items and returns all without an item", () => {
+    expect(addonsForItem(all, { categoryId: "pizza", variants: [pizza.variants[0]] }, "وسط").map((a) => a.menuItemId)).toEqual(["any", "pl"]);
+    expect(addonsForItem(all, undefined, undefined)).toHaveLength(3);
   });
 });

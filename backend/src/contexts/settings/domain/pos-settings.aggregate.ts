@@ -17,6 +17,8 @@ export interface PosSettingsProps {
   smsRatingRequestsEnabled: boolean;
   // موقع الطلب أونلاين (STORE-1) - مقفول افتراضيًا: الموقع بيعرض المنيو بس ويقول إن الطلب مقفول
   onlineOrderingEnabled: boolean;
+  // طلبات الصالة في شاشة الكاشير - مقفولة افتراضيًا (الفروع حاليًا تيك أواي ودليفري بس)
+  dineInEnabled: boolean;
   // نقاط الولاء لكل جنيه من إجمالي الطلب (0.1 = نقطة لكل 10 جنيه). صفر = الكسب واقف
   loyaltyPointsPerEgp: number;
   updatedBy: string | null;
@@ -33,6 +35,7 @@ export const DEFAULT_POS_SETTINGS: PosSettingsProps = {
   smsConfirmationsEnabled: false,
   smsRatingRequestsEnabled: false,
   onlineOrderingEnabled: false,
+  dineInEnabled: false,
   loyaltyPointsPerEgp: 0.1,
   updatedBy: null,
   updatedAt: new Date(0),
@@ -64,6 +67,7 @@ export class PosSettings {
     if (input.smsRatingRequestsEnabled !== undefined) this.props.smsRatingRequestsEnabled = input.smsRatingRequestsEnabled;
     if (input.loyaltyPointsPerEgp !== undefined) this.props.loyaltyPointsPerEgp = input.loyaltyPointsPerEgp;
     if (input.onlineOrderingEnabled !== undefined) this.props.onlineOrderingEnabled = input.onlineOrderingEnabled;
+    if (input.dineInEnabled !== undefined) this.props.dineInEnabled = input.dineInEnabled;
     this.props.updatedBy = updatedBy;
     this.props.updatedAt = new Date();
   }
@@ -77,6 +81,7 @@ export class PosSettings {
   get smsConfirmationsEnabled(): boolean { return this.props.smsConfirmationsEnabled; }
   get smsRatingRequestsEnabled(): boolean { return this.props.smsRatingRequestsEnabled; }
   get onlineOrderingEnabled(): boolean { return this.props.onlineOrderingEnabled; }
+  get dineInEnabled(): boolean { return this.props.dineInEnabled; }
   get loyaltyPointsPerEgp(): number { return this.props.loyaltyPointsPerEgp; }
   get updatedBy(): string | null { return this.props.updatedBy; }
   get updatedAt(): Date { return this.props.updatedAt; }

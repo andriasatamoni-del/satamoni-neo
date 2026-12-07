@@ -1,6 +1,6 @@
 import { Fragment, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { apiRequest, ApiError } from "../shared/api/client";
 import { useCan } from "../shared/auth/AuthContext";
 import { PERMISSION } from "../shared/auth/permissions";
@@ -14,8 +14,6 @@ import { EmptyState, TBody, TD, TH, THead, TR, Table } from "../shared/ui/Table"
 import { Tabs, usePermittedTabs } from "../shared/ui/Tabs";
 import { Pagination } from "../shared/ui/Pagination";
 import { usePaginatedQuery } from "../shared/api/usePaginatedQuery";
-import { MenuRecipesTab } from "./production/MenuRecipesTab";
-import { RecipeLinksTab } from "./production/RecipeLinksTab";
 import { useListState } from "../shared/ui/useListState";
 
 interface InventoryItem { id: string; name: string; unit: string; itemType: "raw" | "manufactured"; }
@@ -53,10 +51,10 @@ interface RawMaterialRequirementResponse { hasRecipe: boolean; raw: RawMaterialR
 
 const TABS = [
   { key: "orders", label: "أوامر التحويل", perm: PERMISSION.PRODUCTION_VIEW },
-  { key: "recipes", label: "مكتبة الوصفات", perm: [PERMISSION.CATALOG_ITEMS_VIEW, PERMISSION.CATALOG_RECIPES_MANAGE] },
-  { key: "recipe-links", label: "ربط المنيو بالوصفات", perm: [PERMISSION.CATALOG_ITEMS_VIEW, PERMISSION.CATALOG_RECIPES_MANAGE] },
   { key: "planning", label: "تخطيط التصنيع", perm: PERMISSION.PRODUCTION_VIEW },
 ];
+
+const RECIPE_TABS = new Set(["recipes", "recipe-links"]);
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: "مسودة", APPROVED: "معتمد", IN_PROGRESS: "قيد التنفيذ", COMPLETED: "مكتمل", CANCELLED: "ملغى",
@@ -69,14 +67,13 @@ function fmt(n: number): string {
 export function ProductionPage() {
   const queryClient = useQueryClient();
   const allowed = useCan();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const { tabs, active: tab, setActive: setTab } = usePermittedTabs(TABS, searchParams.get("tab") ?? undefined);
   const canSeeProduction = allowed(PERMISSION.PRODUCTION_VIEW);
   const canCreateOrder = allowed(PERMISSION.PRODUCTION_CREATE);
   const canApproveOrder = allowed(PERMISSION.PRODUCTION_APPROVE);
   const canCompleteOrder = allowed(PERMISSION.PRODUCTION_COMPLETE);
   const canCancelOrder = allowed(PERMISSION.PRODUCTION_CANCEL);
-  const canManageRecipes = allowed(PERMISSION.CATALOG_RECIPES_MANAGE);
 
   const itemsQuery = useQuery({
     queryKey: ["inventory", "items"],
@@ -187,30 +184,15 @@ export function ProductionPage() {
 
   const recipesWithActiveVersion = recipes.filter((r) => r.versions.some((v) => v.status === "ACTIVE"));
 
+  // الوصفات اتنقلت لصفحة قائمة الطعام - اللينكات القديمة تروح هناك
+  if (RECIPE_TABS.has(searchParams.get("tab") ?? "")) return <Navigate to={`/catalog?${searchParams.toString()}`} replace />;
+
   return (
     <div>
-      <PageHeader title="التصنيع والتعبئة" description="وصفات أصناف المنيو وأوامر التصنيع/التعبئة" />
+      <PageHeader title="التصنيع والتعبئة" description="أوامر التصنيع/التعبئة وتخطيط التصنيع" />
 
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
 
-      {tab === "recipes" && <MenuRecipesTab ingredients={items} canManageRecipes={canManageRecipes} />}
-
-      {tab === "recipe-links" && (
-        <RecipeLinksTab
-          canAssign={allowed(PERMISSION.CATALOG_ITEMS_MANAGE, PERMISSION.CATALOG_RECIPES_MANAGE)}
-          highlightItemId={searchParams.get("item")}
-          onClearHighlight={() =>
-            setSearchParams(
-              (prev) => {
-                const next = new URLSearchParams(prev);
-                next.delete("item");
-                return next;
-              },
-              { replace: true }
-            )
-          }
-        />
-      )}
 
       {tab === "orders" && (
         <div className="space-y-6">

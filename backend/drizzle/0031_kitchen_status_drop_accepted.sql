@@ -1,0 +1,3 @@
+ALTER TABLE "orders" DROP CONSTRAINT "orders_kitchen_status_check";--> statement-breakpoint
+UPDATE "orders" SET "kitchen_status" = 'PREPARING', "kitchen_accepted_at" = COALESCE("kitchen_accepted_at", now()) WHERE "kitchen_status" = 'ACCEPTED';--> statement-breakpoint
+ALTER TABLE "orders" ADD CONSTRAINT "orders_kitchen_status_check" CHECK (kitchen_status = ANY (ARRAY['NEW'::text, 'PREPARING'::text, 'READY'::text]));

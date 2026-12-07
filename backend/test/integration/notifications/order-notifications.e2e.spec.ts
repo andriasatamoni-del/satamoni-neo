@@ -180,7 +180,7 @@ describe("Notifications - رسايل العميل التلقائية (e2e)", () 
     expect(rows[0].kind).toBe("rating_request");
 
     const takeaway = await createOrder("takeaway", "01000000307");
-    for (const kitchenStatus of ["ACCEPTED", "PREPARING", "READY"]) {
+    for (const kitchenStatus of ["READY"]) {
       const res = await request(server()).patch(`/orders/${takeaway}/kitchen-status`).set(auth()).send({ kitchenStatus });
       expect(res.status).toBe(200);
     }

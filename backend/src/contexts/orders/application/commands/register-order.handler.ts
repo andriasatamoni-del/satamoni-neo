@@ -13,7 +13,9 @@ import {
   DeliveryAddressRequiredError,
   TalabatPriceMissingForOrderError,
   InvalidOrderItemError,
+  DeliveryAreaNotFoundForOrderError,
 } from "../../domain/errors";
+import { DELIVERY_AREA_REPOSITORY, type DeliveryAreaRepositoryPort } from "../../../branches/domain/ports/delivery-area-repository.port";
 import { CUSTOMER_REPOSITORY, type CustomerRepositoryPort } from "../../../customers/domain/ports/customer-repository.port";
 import { MENU_ITEM_REPOSITORY, type MenuItemRepositoryPort } from "../../../catalog/domain/ports/menu-item-repository.port";
 import { RECIPE_REPOSITORY, type RecipeRepositoryPort } from "../../../catalog/domain/ports/recipe-repository.port";
@@ -55,6 +57,9 @@ export interface RegisterOrderCommand {
   clientRequestId?: string | null;
   source?: OrderSource;
   customerNotes?: string | null;
+  deliveryAreaId?: string | null;
+  deliveryFee?: number;
+  expectedDeliveryAt?: Date | null;
 }
 
 @Injectable()
@@ -67,6 +72,7 @@ export class RegisterOrderHandler {
     @Inject(INVENTORY_ITEM_REPOSITORY) private readonly inventoryItems: InventoryItemRepositoryPort,
     @Inject(STOCK_MOVEMENT_REPOSITORY) private readonly movements: StockMovementRepositoryPort,
     @Inject(CUSTOMER_REPOSITORY) private readonly customers: CustomerRepositoryPort,
+    @Inject(DELIVERY_AREA_REPOSITORY) private readonly deliveryAreas: DeliveryAreaRepositoryPort,
     private readonly eventBus: EventBusService,
     private readonly tx: TransactionService
   ) {}
@@ -167,7 +173,8 @@ export class RegisterOrderHandler {
     }
 
     const customerContact = await this.resolveCustomerContact(command);
-    const order = Order.register({ ...command, ...customerContact, items: resolvedItems });
+    const delivery = await this.resolveDelivery(command);
+    const order = Order.register({ ...command, ...customerContact, ...delivery, items: resolvedItems });
     await this.orders.save(order);
 
     let costOfGoodsSold = 0;
@@ -227,6 +234,14 @@ export class RegisterOrderHandler {
 
   private priceFor(variant: { price: number; talabatPrice: number }, source: OrderSource | undefined): number {
     return source === "talabat" ? variant.talabatPrice : variant.price;
+  }
+
+  private async resolveDelivery(command: RegisterOrderCommand): Promise<{ deliveryAreaId: string | null; deliveryFee: number }> {
+    if (command.orderType !== "delivery") return { deliveryAreaId: null, deliveryFee: 0 };
+    if (!command.deliveryAreaId) return { deliveryAreaId: null, deliveryFee: command.deliveryFee ?? 0 };
+    const area = await this.deliveryAreas.findById(command.deliveryAreaId);
+    if (!area || !area.isActive) throw new DeliveryAreaNotFoundForOrderError();
+    return { deliveryAreaId: area.id, deliveryFee: command.deliveryFee ?? area.deliveryFee };
   }
 
   private async resolveCustomerContact(command: RegisterOrderCommand) {

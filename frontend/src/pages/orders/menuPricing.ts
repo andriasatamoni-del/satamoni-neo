@@ -8,6 +8,24 @@ export interface SellableAddon {
   variantId: string;
   name: string;
   salePrice: number;
+  categoryIds?: string[];
+  sizeLabel?: string | null;
+}
+
+// الإضافات اللي تنفع مع الصنف ده والحجم ده: قسم الصنف من أقسام الإضافة (أو الإضافة لكل الأقسام)،
+// وحجمها نفس الحجم المختار (أو لكل الأحجام، أو الصنف ليه حجم واحد بس)
+export function addonsForItem(
+  addons: SellableAddon[],
+  item: Pick<MenuItem, "categoryId" | "variants"> | undefined,
+  variantLabel: string | undefined
+): SellableAddon[] {
+  if (!item) return addons;
+  return addons.filter((addon) => {
+    const categories = addon.categoryIds ?? [];
+    if (categories.length > 0 && (!item.categoryId || !categories.includes(item.categoryId))) return false;
+    if (addon.sizeLabel && item.variants.length > 1 && addon.sizeLabel !== variantLabel) return false;
+    return true;
+  });
 }
 
 export function sellableVariants(item: MenuItem, priceMenu: PriceMenu): SellableVariant[] {
@@ -21,7 +39,9 @@ export function sellableAddons(addons: MenuItem[], priceMenu: PriceMenu): Sellab
   return addons.flatMap((addon) => {
     if (!addon.isActive) return [];
     const [variant] = sellableVariants(addon, priceMenu);
-    return variant ? [{ menuItemId: addon.id, variantId: variant.id, name: addon.name, salePrice: variant.salePrice }] : [];
+    return variant
+      ? [{ menuItemId: addon.id, variantId: variant.id, name: addon.name, salePrice: variant.salePrice, categoryIds: addon.addonCategoryIds ?? [], sizeLabel: addon.addonSizeLabel ?? null }]
+      : [];
   });
 }
 

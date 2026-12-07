@@ -58,6 +58,14 @@ export interface MenuRecipesReaderPort {
   recipes(filter: { q?: string }, page?: PageRequest): Promise<{ rows: MenuRecipe[]; total: number }>;
   items(filter: MenuRecipeItemFilter, page?: PageRequest): Promise<{ rows: MenuRecipeItem[]; total: number }>;
   options(): Promise<MenuRecipeOption[]>;
+  variantCosts(): Promise<VariantRecipeCost[]>;
 }
 
 export const MENU_RECIPES_READER = Symbol("MENU_RECIPES_READER");
+
+// تكلفة وصفة كل حجم (الكمية × تكلفة وحدة المكوّن) - null لو مفيش وصفة نشطة أو فيه مكوّن من غير تكلفة
+export interface VariantRecipeCost {
+  variantId: string;
+  cost: number | null;
+  missingCost: boolean;
+}

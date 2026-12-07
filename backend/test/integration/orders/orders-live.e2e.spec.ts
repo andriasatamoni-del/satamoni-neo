@@ -89,7 +89,7 @@ describe("Orders live stream: call-center orders reach the branch screen instant
     const res = await fetch(`${baseUrl}/orders`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ branchId, orderType: "takeaway", items: [{ variantId, quantity: 1 }] }),
+      body: JSON.stringify({ branchId, orderType: "takeaway", source: "callcenter", items: [{ variantId, quantity: 1 }] }),
     });
     const body = await res.json();
     expect(res.status).toBe(201);
@@ -176,7 +176,7 @@ describe("Orders live stream: call-center orders reach the branch screen instant
     const res = await fetch(`${baseUrl}/orders/${orderId}/kitchen-status`, {
       method: "PATCH",
       headers: { Authorization: `Bearer ${cashierToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ kitchenStatus: "ACCEPTED" }),
+      body: JSON.stringify({ kitchenStatus: "PREPARING" }),
     });
     expect(res.status).toBe(200);
     const event = await branchScreen.waitFor((e) => e.data.includes(`"change":"kitchen"`) && e.data.includes(orderId), 2000);

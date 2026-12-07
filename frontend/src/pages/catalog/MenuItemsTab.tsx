@@ -80,7 +80,7 @@ function duplicateLabel(labels: string[]): string | null {
 }
 
 function recipeLink(itemId: string): string {
-  return `/production?tab=recipe-links&item=${itemId}`;
+  return `/catalog?tab=recipe-links&item=${itemId}`;
 }
 
 function MissingRecipeTag({ itemId, canOpenRecipes }: { itemId: string; canOpenRecipes: boolean }) {
@@ -95,6 +95,36 @@ interface ItemPatch {
   isActive?: boolean;
   description?: string | null;
   imageUrl?: string | null;
+  addonCategoryIds?: string[];
+  addonSizeLabel?: string | null;
+}
+
+interface VariantCost { variantId: string; cost: number | null; missingCost: boolean; }
+
+// ألوان نسبة التكلفة من سعر البيع (نفس شيت التكلفة): النسبة المستهدفة 37.5%، لحد 5% فوقها انتبه، أكتر من كده عالية
+const COST_WARN_PERCENT = 37.5;
+const COST_HIGH_PERCENT = 42.5;
+
+function costTone(percent: number): string {
+  if (percent > COST_HIGH_PERCENT) return "bg-red-50 text-red-700";
+  if (percent > COST_WARN_PERCENT) return "bg-amber-50 text-amber-700";
+  return "bg-emerald-50 text-emerald-700";
+}
+
+function fmtMoney(n: number): string {
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(n);
+}
+
+function CostLine({ cost, price }: { cost: VariantCost | undefined; price: number }) {
+  if (!cost) return <span className="text-[11px] text-slate-400">من غير وصفة</span>;
+  if (cost.cost === null) return <span className="text-[11px] text-amber-600">مكوّن من غير تكلفة</span>;
+  if (price <= 0) return <span className="text-[11px] text-slate-500">تكلفة {fmtMoney(cost.cost)}</span>;
+  const percent = (cost.cost / price) * 100;
+  return (
+    <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${costTone(percent)}`} title="تكلفة الوصفة · نسبتها من السعر · الربح">
+      تكلفة {fmtMoney(cost.cost)} · {percent.toFixed(0)}% · ربح {fmtMoney(price - cost.cost)}
+    </span>
+  );
 }
 
 export function MenuItemsTab({ canManage, categories }: { canManage: boolean; categories: MenuCategory[] }) {
@@ -114,7 +144,14 @@ export function MenuItemsTab({ canManage, categories }: { canManage: boolean; ca
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [addingSizeTo, setAddingSizeTo] = useState<MenuItem | null>(null);
-  const [editingForm, setEditingForm] = useState({ name: "", categoryId: "", description: "" });
+  const [editingForm, setEditingForm] = useState({ name: "", categoryId: "", description: "", addonCategoryIds: [] as string[], addonSizeLabel: "" });
+  const costsQuery = useQuery({
+    queryKey: ["catalog", "variant-costs"],
+    queryFn: () => apiRequest<VariantCost[]>("/catalog/variant-costs"),
+    enabled: allowed(PERMISSION.CATALOG_ITEMS_VIEW, PERMISSION.CATALOG_RECIPES_MANAGE),
+  });
+  const costByVariant = new Map((costsQuery.data ?? []).map((c) => [c.variantId, c]));
+  const sizeLabels = [...new Set(pageItems.filter((it) => it.kind === "item").flatMap((it) => it.variants.map((v) => v.label)))];
 
   const updateItem = useMutation({
     mutationFn: ({ id, ...body }: ItemPatch) => apiRequest(`/catalog/items/${id}`, { method: "PATCH", body }),
@@ -130,11 +167,24 @@ export function MenuItemsTab({ canManage, categories }: { canManage: boolean; ca
     onSuccess: invalidateItems,
   });
 
-  const categoryName = (item: MenuItem) => (item.kind === "addon" ? "—" : categories.find((c) => c.id === item.categoryId)?.name ?? "بدون قسم");
+  const categoryName = (item: MenuItem) => {
+    if (item.kind === "addon") {
+      const names = (item.addonCategoryIds ?? []).map((id) => categories.find((c) => c.id === id)?.name).filter(Boolean);
+      const where = names.length ? names.join("، ") : "كل الأقسام";
+      return item.addonSizeLabel ? `${where} (${item.addonSizeLabel})` : where;
+    }
+    return categories.find((c) => c.id === item.categoryId)?.name ?? "بدون قسم";
+  };
 
   function startEdit(item: MenuItem) {
     setEditingId(item.id);
-    setEditingForm({ name: item.name, categoryId: item.categoryId ?? "", description: item.description ?? "" });
+    setEditingForm({
+      name: item.name,
+      categoryId: item.categoryId ?? "",
+      description: item.description ?? "",
+      addonCategoryIds: item.addonCategoryIds ?? [],
+      addonSizeLabel: item.addonSizeLabel ?? "",
+    });
   }
 
   return (
@@ -227,7 +277,34 @@ export function MenuItemsTab({ canManage, categories }: { canManage: boolean; ca
                       <TD><Input value={editingForm.name} onChange={(e) => setEditingForm({ ...editingForm, name: e.target.value })} className="py-1" /></TD>
                       <TD>
                         {i.kind === "addon" ? (
-                          "—"
+                          <div className="space-y-1.5">
+                            <p className="text-[11px] text-slate-500">تظهر مع أصناف (من غير اختيار = كل الأقسام):</p>
+                            <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+                              {categories.map((c) => {
+                                const on = editingForm.addonCategoryIds.includes(c.id);
+                                return (
+                                  <button
+                                    key={c.id}
+                                    type="button"
+                                    aria-pressed={on}
+                                    onClick={() =>
+                                      setEditingForm({
+                                        ...editingForm,
+                                        addonCategoryIds: on ? editingForm.addonCategoryIds.filter((x) => x !== c.id) : [...editingForm.addonCategoryIds, c.id],
+                                      })
+                                    }
+                                    className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-brand-500 bg-brand-50 text-brand-700" : "border-slate-200 text-slate-500"}`}
+                                  >
+                                    {c.name}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <Select aria-label="حجم الإضافة" value={editingForm.addonSizeLabel} onChange={(e) => setEditingForm({ ...editingForm, addonSizeLabel: e.target.value })} className="py-1 text-xs">
+                              <option value="">كل الأحجام</option>
+                              {[...new Set([...sizeLabels, editingForm.addonSizeLabel].filter(Boolean))].map((l) => <option key={l} value={l}>{l}</option>)}
+                            </Select>
+                          </div>
                         ) : (
                           <Select value={editingForm.categoryId} onChange={(e) => setEditingForm({ ...editingForm, categoryId: e.target.value })} className="py-1">
                             <option value="">بدون قسم</option>
@@ -253,6 +330,7 @@ export function MenuItemsTab({ canManage, categories }: { canManage: boolean; ca
                                 name: editingForm.name,
                                 categoryId: i.kind === "addon" ? undefined : editingForm.categoryId || null,
                                 description: editingForm.description.trim() || null,
+                                ...(i.kind === "addon" ? { addonCategoryIds: editingForm.addonCategoryIds, addonSizeLabel: editingForm.addonSizeLabel || null } : {}),
                               })
                             }
                             disabled={updateItem.isPending}
@@ -286,7 +364,8 @@ export function MenuItemsTab({ canManage, categories }: { canManage: boolean; ca
                               const enteredPrice = enteredText.trim() === "" ? null : Number(enteredText);
                               const label = i.kind === "addon" ? "السعر" : v.label;
                               return (
-                                <div key={v.id} className="flex items-center gap-1 rounded-md bg-slate-50 px-2 py-1">
+                                <div key={v.id} className="flex flex-col gap-1 rounded-md bg-slate-50 px-2 py-1">
+                                <div className="flex items-center gap-1">
                                   <span className="text-xs text-slate-500">{label}:</span>
                                   {canManage ? (
                                     <>
@@ -323,6 +402,8 @@ export function MenuItemsTab({ canManage, categories }: { canManage: boolean; ca
                                   ) : (
                                     <span className="text-xs font-semibold text-slate-800">{savedPrice}</span>
                                   )}
+                                </div>
+                                {costsQuery.data && <CostLine cost={costByVariant.get(v.id)} price={enteredPrice ?? savedPrice} />}
                                 </div>
                               );
                             })}

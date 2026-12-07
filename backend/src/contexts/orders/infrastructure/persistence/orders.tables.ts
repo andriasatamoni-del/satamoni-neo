@@ -1,7 +1,7 @@
 import { pgTable, text, timestamp, unique, check, uuid, integer, numeric, foreignKey, uniqueIndex, index, primaryKey, jsonb } from "drizzle-orm/pg-core";
 import type { WithoutIngredient } from "../../domain/order.aggregate";
 import { sql } from "drizzle-orm";
-import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
+import { branches, deliveryAreas } from "../../../branches/infrastructure/persistence/branches.tables";
 import { combos, menuItemVariants, menuItems } from "../../../catalog/infrastructure/persistence/catalog.tables";
 import { customers } from "../../../customers/infrastructure/persistence/customers.tables";
 import { users } from "../../../identity-access/infrastructure/persistence/identity-access.tables";
@@ -99,7 +99,13 @@ export const orders = pgTable("orders", {
   client_request_id: uuid(),
   source: text().default('pos').notNull(),
   customer_notes: text(),
+  cancellation_reason: text(),
+  cancelled_by: uuid(),
+  cancelled_at: timestamp({ withTimezone: true, mode: "date" }),
   customer_id: uuid(),
+  delivery_fee: numeric().default('0').notNull().$type<number>(),
+  delivery_area_id: uuid(),
+  expected_delivery_at: timestamp({ withTimezone: true, mode: "date" }),
 }, (table) => [
   index("idx_orders_branch_created_at").using("btree", table.branch_id.asc().nullsLast(), table.created_at.asc().nullsLast()),
   index("idx_orders_created_at").using("btree", table.created_at.desc().nullsFirst()),
@@ -123,12 +129,23 @@ export const orders = pgTable("orders", {
       name: "orders_created_by_fkey"
     }),
   foreignKey({
+      columns: [table.delivery_area_id],
+      foreignColumns: [deliveryAreas.id],
+      name: "orders_delivery_area_id_fkey"
+    }).onDelete("set null"),
+  check("orders_delivery_fee_non_negative", sql`delivery_fee >= 0`),
+  foreignKey({
+      columns: [table.cancelled_by],
+      foreignColumns: [users.id],
+      name: "orders_cancelled_by_fkey"
+    }),
+  foreignKey({
       columns: [table.payment_method_id],
       foreignColumns: [paymentMethods.id],
       name: "orders_payment_method_id_fkey"
     }),
-  check("orders_kitchen_status_check", sql`kitchen_status = ANY (ARRAY['NEW'::text, 'ACCEPTED'::text, 'PREPARING'::text, 'READY'::text])`),
+  check("orders_kitchen_status_check", sql`kitchen_status = ANY (ARRAY['NEW'::text, 'PREPARING'::text, 'READY'::text])`),
   check("orders_order_type_check", sql`order_type = ANY (ARRAY['dinein'::text, 'takeaway'::text, 'delivery'::text])`),
-  check("orders_source_check", sql`source = ANY (ARRAY['pos'::text, 'website'::text, 'whatsapp'::text, 'talabat'::text])`),
+  check("orders_source_check", sql`source = ANY (ARRAY['pos'::text, 'website'::text, 'whatsapp'::text, 'talabat'::text, 'callcenter'::text])`),
   check("orders_status_check", sql`status = ANY (ARRAY['preparing'::text, 'out_for_delivery'::text, 'completed'::text, 'cancelled'::text])`),
 ]);
