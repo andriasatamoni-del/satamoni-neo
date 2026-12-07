@@ -2,16 +2,18 @@ import { useEffect, useState } from "react";
 import { Button } from "../../shared/ui/Button";
 import { resolveImageUrl } from "../../shared/api/images";
 import type { StorefrontAddon, StorefrontItem } from "./types";
-import { money } from "./types";
+import { addonsForStorefrontItem, money } from "./types";
 import type { CartLine } from "./storefrontStorage";
 
 export function ItemDialog({
   item,
-  addons,
+  categoryId,
+  addons: allAddons,
   onClose,
   onAdd,
 }: {
   item: StorefrontItem;
+  categoryId?: string | null;
   addons: StorefrontAddon[];
   onClose: () => void;
   onAdd: (line: Omit<CartLine, "key">) => void;
@@ -27,6 +29,7 @@ export function ItemDialog({
   }, [onClose]);
 
   const variant = item.variants.find((v) => v.id === variantId)!;
+  const addons = addonsForStorefrontItem(allAddons, categoryId, item, variant.label);
   const chosen = addons
     .filter((a) => (addonQuantities[a.variantId] ?? 0) > 0)
     .map((a) => ({ variantId: a.variantId, name: a.name, quantity: addonQuantities[a.variantId], unitPrice: a.price }));

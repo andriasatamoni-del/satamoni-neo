@@ -222,7 +222,7 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
     const pizza = category.items.find((i: { id: string }) => i.id === itemId);
     expect(pizza).toMatchObject({ description: "بالجبنة", isBest: true, imageUrl: "/media/images/pizza" });
     expect(pizza.modifiers).toBeUndefined();
-    expect(res.body.addons).toEqual(expect.arrayContaining([{ variantId: addonVariantId, name: "جبنة زيادة-موقع-جست", imageUrl: null, price: 15 }]));
+    expect(res.body.addons).toEqual(expect.arrayContaining([{ variantId: addonVariantId, name: "جبنة زيادة-موقع-جست", imageUrl: null, price: 15, categoryIds: [], sizeLabel: null }]));
     expect(res.body.categories.flatMap((c: { items: { id: string }[] }) => c.items.map((i) => i.id))).not.toContain(addonId);
 
     const ours = res.body.combos.filter((c: { id: string }) => [comboId, exclusiveComboId].includes(c.id));
@@ -357,6 +357,12 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
   test("صالة بترابيزة (QR)، ورقم محظور 403", async () => {
     const noDineIn = await place(order({ orderType: "dinein", tableNumber: "3", addressId: undefined }));
     expect(noDineIn.status).toBe(400);
+    await setSettings({ dineInEnabled: false });
+    const dineInOff = await place(order({ branchId: dineInBranchId, orderType: "dinein", tableNumber: "3", addressId: undefined, items: [{ variantId: smallId, quantity: 1 }] }));
+    expect(dineInOff.status).toBe(400);
+    const menu = await request(server()).get("/storefront/menu");
+    expect(menu.body.branches.find((b: { id: string }) => b.id === dineInBranchId).supportsDineIn).toBe(false);
+    await setSettings({ dineInEnabled: true });
     const dinein = await place(order({ branchId: dineInBranchId, orderType: "dinein", tableNumber: "3", addressId: undefined, items: [{ variantId: smallId, quantity: 1 }] }));
     expect(dinein.status).toBe(201);
 
@@ -390,7 +396,7 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
   });
 
   test("إعدادات النظام: التقفيل بيوقف الطلبات تاني", async () => {
-    await setSettings({ onlineOrderingEnabled: false });
+    await setSettings({ onlineOrderingEnabled: false, dineInEnabled: false });
     expect((await place(order())).status).toBe(503);
   });
 });
