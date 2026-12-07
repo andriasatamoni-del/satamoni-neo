@@ -19,6 +19,7 @@ import { PostJournalEntryHandler } from "./application/commands/post-journal-ent
 import { ReverseJournalEntryHandler } from "./application/commands/reverse-journal-entry.handler";
 import { ClosePeriodHandler } from "./application/commands/close-period.handler";
 import { CloseFiscalYearHandler } from "./application/commands/close-fiscal-year.handler";
+import { BalanceTransferService } from "./application/services/balance-transfer.service";
 import { SalePostingAccountsService } from "./application/services/sale-posting-accounts.service";
 import { PostOrderSaleJournalEntryHandler } from "./application/commands/post-order-sale-journal-entry.handler";
 import { PostOrderCancellationJournalEntryHandler } from "./application/commands/post-order-cancellation-journal-entry.handler";
@@ -101,6 +102,7 @@ import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase
     PostPaymentAdjustmentJournalEntryHandler,
     AccountingPostingService,
     SalePostingAccountsService,
+    BalanceTransferService,
     AccountingRepairService,
     ListAccountsHandler,
     ListJournalEntriesHandler,

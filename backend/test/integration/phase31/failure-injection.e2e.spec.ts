@@ -225,7 +225,7 @@ describe("Phase 3.1 - failure injection & recovery (strict accounting)", () => {
       expect(again.body.posted).toBe(0);
       expect((await journalsFor(w, "order_sale", orderId!)).length).toBe(1);
       expect(await ledgerImbalance(w)).toBe(0);
-      expect(await accountBalance(w, "4100")).toBeLessThan(0); // revenue is a credit balance
+      expect(await accountBalance(w, "4.1.2")).toBeLessThan(0); // revenue is a credit balance
     });
 
     test("repair requires the accounting.repair permission and company-wide scope", async () => {

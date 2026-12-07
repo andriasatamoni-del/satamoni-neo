@@ -69,7 +69,7 @@ describe("Phase 3.1 - accounting integrity (COGS, payment adjustments, payroll)"
       const id = res.body.id as string;
 
       expect(await netFor(w, "1100", [["order_sale", id]])).toBe(3 * VARIANT_PRICE);
-      expect(await netFor(w, "4100", [["order_sale", id]])).toBe(-3 * VARIANT_PRICE);
+      expect(await netFor(w, "4.1.2", [["order_sale", id]])).toBe(-3 * VARIANT_PRICE);
       expect(await netFor(w, "5100", [["order_cogs", id]])).toBe(3 * COGS_PER_UNIT);
       expect(await netFor(w, "1400", [["order_cogs", id]])).toBe(-3 * COGS_PER_UNIT);
       expect(await stockOf(w, w.branchA)).toBe(stock - 3 * RECIPE_QTY);
@@ -103,7 +103,7 @@ describe("Phase 3.1 - accounting integrity (COGS, payment adjustments, payroll)"
         const res = await request(w.http()).get("/accounting/reports/trial-balance").set(auth(w.tokens.accountant));
         expect(res.status).toBe(200);
         const row = (code: string) => res.body.rows.find((r: { code: string }) => r.code === code)?.balance ?? 0;
-        return { revenue: row("4100"), cash: row("1100"), cogs: row("5100"), inventory: row("1400"), balanced: res.body.totalDebit === res.body.totalCredit };
+        return { revenue: row("4.1.2"), cash: row("1100"), cogs: row("5100"), inventory: row("1400"), balanced: res.body.totalDebit === res.body.totalCredit };
       };
       const before = await tb();
       const created = await createOrder(w, w.tokens.cashierA, { quantity: 4 });

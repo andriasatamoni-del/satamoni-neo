@@ -25,6 +25,8 @@ describe("Orders -> EventBus -> Accounting (قيد بيع تلقائي)", () => 
   let salesAccountId: string;
   const extraAccountIds: string[] = [];
   let instapayMethodId: string | null = null;
+  // الاختبار بيغيّر ربط الأدوار في الشركة؛ بنرجّعه زي ما كان عشان باقي الاختبارات.
+  let mappingSnapshot: (typeof companyPostingAccounts.$inferSelect)[] = [];
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -77,6 +79,7 @@ describe("Orders -> EventBus -> Accounting (قيد بيع تلقائي)", () => 
     const db = app.get<Database>(DATABASE);
     await truncate(db, journalEntryLines, journalEntries);
     if (extraAccountIds.length) await db.delete(companyPostingAccounts).where(inArray(companyPostingAccounts.account_id, extraAccountIds));
+    for (const row of mappingSnapshot) await db.insert(companyPostingAccounts).values(row).onConflictDoNothing();
     await db.delete(accounts).where(inArray(accounts.id, [...extraAccountIds, cashAccountId, salesAccountId]));
     await db.delete(printJobs);
     await db.delete(payments);
@@ -126,6 +129,7 @@ describe("Orders -> EventBus -> Accounting (قيد بيع تلقائي)", () => 
 
     const [cashRow] = await db.select({ companyId: accounts.company_id }).from(accounts).where(eq(accounts.id, cashAccountId));
     const companyId = cashRow.companyId as string;
+    mappingSnapshot = await db.select().from(companyPostingAccounts).where(eq(companyPostingAccounts.company_id, companyId));
     async function mapRole(role: string, code: string, name: string, accountType: string): Promise<string> {
       const created = await request(app.getHttpServer()).post("/accounting/accounts").set(auth).send({ code, name, accountType, companyId });
       expect(created.status).toBe(201);

@@ -70,7 +70,7 @@ describe("Order money: line totals, discount and the sale journal (strict accoun
     expect(await storedTotals(res.body.id)).toEqual({ subtotal: "36.9", discount: "0", total: "36.9" });
     expect(await saleLines(res.body.id)).toEqual([
       { code: "1100", debit: 36.9, credit: 0 },
-      { code: "4100", debit: 0, credit: 36.9 },
+      { code: "4.1.2", debit: 0, credit: 36.9 },
     ]);
     expect(await ledgerImbalance(world)).toBe(0);
   });
@@ -83,7 +83,8 @@ describe("Order money: line totals, discount and the sale journal (strict accoun
     expect(res.body.total).toBe(30);
     expect(await saleLines(res.body.id)).toEqual([
       { code: "1100", debit: 30, credit: 0 },
-      { code: "4100", debit: 0, credit: 30 },
+      { code: "4.1.2", debit: 0, credit: 30.3 },
+      { code: "4.3.1", debit: 0.3, credit: 0 },
     ]);
   });
 

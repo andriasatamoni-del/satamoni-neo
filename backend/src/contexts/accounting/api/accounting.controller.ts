@@ -47,6 +47,8 @@ import type { FiscalYearClosing } from "../domain/fiscal-year-closing.aggregate"
 import { PERMISSION } from "../../identity-access/domain/permission";
 import { CompanyScopeService } from "../../companies/application/company-scope.service";
 import { PostingAccountsService } from "../application/services/posting-accounts.service";
+import { BalanceTransferService } from "../application/services/balance-transfer.service";
+import { ExecuteBalanceTransferDto } from "./dto/balance-transfer.dto";
 import { SetPostingAccountDto, ClearPostingAccountDto, ApplyPostingDefaultsDto } from "./dto/posting-account.dto";
 
 type AuthedRequest = Request & { user: AuthenticatedUser };
@@ -72,6 +74,7 @@ export class AccountingController {
     private readonly repairService: AccountingRepairService,
     private readonly companyScope: CompanyScopeService,
     private readonly postingAccounts: PostingAccountsService,
+    private readonly balanceTransfer: BalanceTransferService,
     private readonly updateAccount: UpdateAccountHandler,
     private readonly getBalanceSheet: GetBalanceSheetHandler
   ) {}
@@ -231,6 +234,29 @@ export class AccountingController {
   @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
   async readiness(@Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
     return this.repairService.readiness(await this.companyScope.filterFor(req.user, companyId));
+  }
+
+  @Get("balance-transfer/preview")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async previewBalanceTransfer(@Query("companyId") companyId: string | undefined, @Query("asOf") asOf: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    return this.balanceTransfer.preview(company, asOf ? utcMidnight(asOf) : businessDate());
+  }
+
+  @Post("balance-transfer")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async executeBalanceTransfer(@Body() dto: ExecuteBalanceTransferDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.balanceTransfer.execute({
+      companyId: company,
+      entryDate: utcMidnight(dto.entryDate.slice(0, 10)),
+      mappings: dto.mappings.map((m) => ({ fromAccountId: m.fromAccountId, branchId: m.branchId ?? null, toAccountId: m.toAccountId })),
+      switchPostingRoles: !!dto.switchPostingRoles,
+      deactivateLegacy: !!dto.deactivateLegacy,
+      by: req.user.id,
+    });
   }
 
   @Get("posting-accounts")

@@ -16,6 +16,7 @@ import { usePaginatedQuery } from "../shared/api/usePaginatedQuery";
 import { useCompany, withCompany } from "../shared/company/CompanyContext";
 import { PostingAccountsPanel } from "./accounting/PostingAccountsPanel";
 import { CompanySettingsPanel } from "./accounting/CompanySettingsPanel";
+import { BalanceTransferPanel } from "./accounting/BalanceTransferPanel";
 import { ChartOfAccountsTree, type ChartAccount } from "./accounting/ChartOfAccountsTree";
 
 type Account = ChartAccount;
@@ -154,6 +155,7 @@ export function AccountingPage() {
       )}
 
       <ChartOfAccountsTree accounts={accounts} companyId={companyId} canManage={canManage} isGroupView={isGroupView} />
+      {canManage && !isGroupView && companyId && <BalanceTransferPanel companyId={companyId} accounts={accounts} />}
 
       {canCreateEntry && !isGroupView && (
         <Card className="mb-6">

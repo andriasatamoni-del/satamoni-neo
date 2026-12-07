@@ -28,7 +28,7 @@ export async function resolvePostingAccountId(db: Executor, role: PostingRole, c
   const [legacy] = await db
     .select({ id: accounts.id })
     .from(accounts)
-    .where(and(eq(accounts.company_id, companyId), eq(accounts.code, legacyCode)))
+    .where(and(eq(accounts.company_id, companyId), eq(accounts.code, legacyCode), eq(accounts.is_active, true)))
     .limit(1);
   return legacy?.id ?? null;
 }
