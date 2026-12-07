@@ -3,12 +3,11 @@ import { Expense } from "../../domain/expense.aggregate";
 import { EXPENSE_REPOSITORY, type ExpenseRepositoryPort } from "../../domain/ports/expense-repository.port";
 import { EXPENSE_CATEGORY_REPOSITORY, type ExpenseCategoryRepositoryPort } from "../../domain/ports/expense-category-repository.port";
 import { ExpenseCategoryNotFoundError } from "../../domain/errors";
+import { AccountingPostingService } from "../../../accounting/application/services/accounting-posting.service";
+import { POSTING_ROLE } from "../../../accounting/domain/posting-role";
 import { RegisterJournalEntryHandler } from "../../../accounting/application/commands/register-journal-entry.handler";
 import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../../accounting/domain/ports/account-repository.port";
 
-const DEFAULT_EXPENSE_ACCOUNT_CODE = "6900";
-const ACCOUNTS_PAYABLE_ACCOUNT_CODE = "2100";
-const CASH_ACCOUNT_CODE = "1100";
 
 export interface RegisterExpenseCommand {
   branchId: string;
@@ -17,24 +16,19 @@ export interface RegisterExpenseCommand {
   amount: number;
   notes?: string | null;
   supplierId?: string | null;
-  // "POSTED" بيترحّل فورًا (نفس الافتراضي في الريبو القديم لو الطلب متبعتش status)، "DRAFT"/"SUBMITTED"
-  // بيسجّلوا بس من غير ترحيل - محتاجين submit()/review() منفصلين بعد كده
   requestedStatus: "DRAFT" | "SUBMITTED" | "POSTED";
   createdBy?: string | null;
   idempotencyKey?: string | null;
 }
 
-// تسجيل مصروف - نفس منطق POST /api/expenses بالريبو القديم: الافتراضي (requestedStatus="POSTED")
-// بيترحّل القيد المحاسبي فورًا وقت التسجيل نفسه، من غير ما يعدّي بمرحلة SUBMITTED منفصلة - راجع تعليق
-// review-expense.handler.ts لمنطق اختيار حساب الدائن نفسه (نفس الكود هنا بالظبط، مكرر عمدًا بدل تجريد
-// مبكر لاستخدامين بس)
 @Injectable()
 export class RegisterExpenseHandler {
   constructor(
     @Inject(EXPENSE_REPOSITORY) private readonly expenses: ExpenseRepositoryPort,
     @Inject(EXPENSE_CATEGORY_REPOSITORY) private readonly categories: ExpenseCategoryRepositoryPort,
     @Inject(ACCOUNT_REPOSITORY) private readonly accounts: AccountRepositoryPort,
-    private readonly registerJournalEntry: RegisterJournalEntryHandler
+    private readonly registerJournalEntry: RegisterJournalEntryHandler,
+    private readonly posting: AccountingPostingService
   ) {}
 
   async execute(command: RegisterExpenseCommand): Promise<Expense> {
@@ -55,10 +49,10 @@ export class RegisterExpenseHandler {
     if (command.requestedStatus === "POSTED") {
       const debitAccount = category.accountId
         ? await this.accounts.findById(category.accountId)
-        : await this.accounts.findByCode(DEFAULT_EXPENSE_ACCOUNT_CODE);
+        : await this.posting.resolveAccount(POSTING_ROLE.OTHER_OPERATING_EXPENSE, { branchId: expense.branchId });
       const creditAccount = expense.supplierId
-        ? await this.accounts.findByCode(ACCOUNTS_PAYABLE_ACCOUNT_CODE)
-        : await this.accounts.findByCode(CASH_ACCOUNT_CODE);
+        ? await this.posting.resolveAccount(POSTING_ROLE.SUPPLIER_PAYABLE, { branchId: expense.branchId })
+        : await this.posting.resolveAccount(POSTING_ROLE.CASH, { branchId: expense.branchId });
 
       if (debitAccount && creditAccount) {
         const entry = await this.registerJournalEntry.execute({

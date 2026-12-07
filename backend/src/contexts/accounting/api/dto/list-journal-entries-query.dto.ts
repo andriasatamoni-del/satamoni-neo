@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, MaxLength } from "class-validator";
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import { BranchListQueryDto } from "../../../../shared/http/list-query.dto";
 import { JOURNAL_ENTRY_STATUSES } from "../../domain/journal-entry.aggregate";
 
@@ -11,4 +11,8 @@ export class ListJournalEntriesQueryDto extends BranchListQueryDto {
   @IsOptional()
   @IsIn(JOURNAL_ENTRY_STATUSES)
   status?: string;
+
+  @IsOptional()
+  @IsUUID()
+  companyId?: string;
 }

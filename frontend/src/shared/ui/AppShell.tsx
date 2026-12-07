@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { roleLabels } from "../auth/roles";
 import { CloseIcon, LogoutIcon, MenuIcon } from "./icons";
+import { CompanySwitcher } from "../company/CompanySwitcher";
 
 export interface NavItem {
   to: string;
@@ -74,6 +75,7 @@ export function AppShell({ navItems, children }: { navItems: readonly NavItem[];
             نظام إدارة المطعم - ستاموني
           </span>
           <div className="flex items-center gap-3">
+            <CompanySwitcher />
             <div className="text-end leading-tight">
               <p className="text-sm font-semibold text-slate-800">{user?.name}</p>
               <p className="text-xs text-slate-400">{user ? roleLabels(user.roles, user.roleLabels) : ""}</p>

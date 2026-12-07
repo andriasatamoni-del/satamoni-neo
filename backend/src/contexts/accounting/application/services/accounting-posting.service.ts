@@ -1,20 +1,16 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../domain/ports/account-repository.port";
 import { JOURNAL_ENTRY_REPOSITORY, type JournalEntryRepositoryPort } from "../../domain/ports/journal-entry-repository.port";
+import {
+  POSTING_ACCOUNT_RESOLVER,
+  type PostingAccountResolverPort,
+  type PostingContext,
+} from "../../domain/ports/posting-account-resolver.port";
+import { postingRoleDefinition, type PostingRole } from "../../domain/posting-role";
 import type { Account } from "../../domain/account.aggregate";
 import type { JournalEntry } from "../../domain/journal-entry.aggregate";
 import { AccountingNotConfiguredError } from "../../domain/errors";
 
-// Phase 3.1 (BL-08). Central policy for every automatic journal posting.
-//
-// ACCOUNTING_ENFORCEMENT=strict (default, REQUIRED for production)
-//   A financial command whose required accounts are missing is REJECTED (HTTP 503 AccountingNotConfigured) and rolled back,
-//   because the posting subscribers run inside the command's transaction. No order/payment/stock effect survives without
-//   its journal.
-// ACCOUNTING_ENFORCEMENT=deferred
-//   Explicit operational choice (also used by legacy tests): the business command succeeds, the posting is NOT silently
-//   forgotten - it shows up in the journal-coverage report / Action Center alert and can be reposted with the repair
-//   operation once the chart of accounts is fixed.
 export type AccountingEnforcement = "strict" | "deferred";
 
 export function accountingEnforcement(): AccountingEnforcement {
@@ -23,31 +19,72 @@ export function accountingEnforcement(): AccountingEnforcement {
 
 export type ReversalOutcome = "reversed" | "already_reversed" | "nothing_to_reverse";
 
+export type PostingAccounts<R extends PostingRole> = Record<R, Account> & { companyId: string };
+
+export function missingRoleName(role: PostingRole): string {
+  return postingRoleDefinition(role).legacyCode ?? role;
+}
+
 @Injectable()
 export class AccountingPostingService {
   private readonly logger = new Logger(AccountingPostingService.name);
 
   constructor(
     @Inject(JOURNAL_ENTRY_REPOSITORY) private readonly entries: JournalEntryRepositoryPort,
-    @Inject(ACCOUNT_REPOSITORY) private readonly accounts: AccountRepositoryPort
+    @Inject(ACCOUNT_REPOSITORY) private readonly accounts: AccountRepositoryPort,
+    @Inject(POSTING_ACCOUNT_RESOLVER) private readonly resolver: PostingAccountResolverPort
   ) {}
 
-  // Returns the accounts by code, or null (deferred mode only) when some are missing. Strict mode throws.
-  async requireAccounts(codes: string[], flow: string, reference: string): Promise<Record<string, Account> | null> {
-    const found: Record<string, Account> = {};
+  companyFor(context: PostingContext): Promise<string> {
+    return this.resolver.companyFor(context);
+  }
+
+  async resolveAccount(role: PostingRole, context: PostingContext): Promise<Account | null> {
+    const companyId = await this.resolver.companyFor(context);
+    return this.resolver.resolve(role, companyId, context.branchId ?? null);
+  }
+
+  async requireAccounts<R extends PostingRole>(
+    roles: R[],
+    context: PostingContext,
+    flow: string,
+    reference: string
+  ): Promise<PostingAccounts<R> | null> {
+    const companyId = await this.resolver.companyFor(context);
+    const found = { companyId } as PostingAccounts<R>;
+    const missing: string[] = [];
+    for (const role of roles) {
+      const account = await this.resolver.resolve(role, companyId, context.branchId ?? null);
+      if (account) (found as Record<R, Account>)[role] = account;
+      else missing.push(missingRoleName(role));
+    }
+    return this.outcome(found, missing, flow, reference);
+  }
+
+  async requireAccountCodes(
+    codes: string[],
+    context: PostingContext,
+    flow: string,
+    reference: string
+  ): Promise<(Record<string, Account> & { companyId: string }) | null> {
+    const companyId = await this.resolver.companyFor(context);
+    const found = { companyId } as Record<string, Account> & { companyId: string };
     const missing: string[] = [];
     for (const code of codes) {
-      const account = await this.accounts.findByCode(code);
+      const account = await this.accounts.findByCode(companyId, code);
       if (account) found[code] = account;
       else missing.push(code);
     }
+    return this.outcome(found, missing, flow, reference);
+  }
+
+  private outcome<T>(found: T, missing: string[], flow: string, reference: string): T | null {
     if (missing.length === 0) return found;
     if (accountingEnforcement() === "strict") throw new AccountingNotConfiguredError(missing, flow);
     this.logger.warn(`DEFERRED posting for ${flow} ${reference}: chart of accounts lacks ${missing.join("/")} - will appear in the journal coverage report`);
     return null;
   }
 
-  // Idempotent: at most one journal per (sourceType, sourceId). Returns false when the transaction was already posted.
   async postOnce(entry: JournalEntry): Promise<boolean> {
     if (entry.sourceId) {
       const existing = await this.entries.findBySource(entry.sourceType, entry.sourceId);
@@ -57,7 +94,6 @@ export class AccountingPostingService {
     return true;
   }
 
-  // Reverses the POSTED journal of a business transaction (original is marked REVERSED, a mirror entry is posted).
   async reverseBySource(
     sourceType: string,
     sourceId: string,

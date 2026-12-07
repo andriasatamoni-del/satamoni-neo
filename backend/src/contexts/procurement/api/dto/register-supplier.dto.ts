@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString } from "class-validator";
+import { IsEmail, IsOptional, IsString, IsUUID } from "class-validator";
 
 export class RegisterSupplierDto {
   @IsString()
@@ -9,4 +9,5 @@ export class RegisterSupplierDto {
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsString() paymentTerms?: string;
+  @IsOptional() @IsUUID() companyId?: string;
 }

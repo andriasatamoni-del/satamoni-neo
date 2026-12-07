@@ -13,6 +13,7 @@ export const PERMISSION = {
   ACCOUNTING_REPAIR: "accounting.repair",
   BRANCHES_VIEW: "branches.view",
   BRANCHES_MANAGE: "branches.manage",
+  COMPANIES_MANAGE: "companies.manage",
   CRM_FOLLOWUPS_VIEW: "crm.followups.view",
   CRM_FOLLOWUPS_RECORD: "crm.followups.record",
   CRM_COMPLAINTS_VIEW: "crm.complaints.view",

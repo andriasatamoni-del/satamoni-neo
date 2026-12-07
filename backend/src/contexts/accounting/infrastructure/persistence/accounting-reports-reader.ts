@@ -13,19 +13,25 @@ import type {
 } from "../../domain/ports/accounting-reports-reader.port";
 import { accounts, journalEntries, journalEntryLines } from "./accounting.tables";
 
-// a REVERSED original stays in the ledger and its (POSTED) mirror entry cancels it - excluding REVERSED would count the reversal twice
 const IN_LEDGER = inArray(journalEntries.status, ["POSTED", "REVERSED"]);
 
 @Injectable()
 export class AccountingReportsReader implements AccountingReportsReaderPort {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
-  async trialBalance(asOf: Date, branchId?: string | null): Promise<TrialBalanceResult> {
+  async trialBalance(asOf: Date, branchId?: string | null, companyId?: string | null): Promise<TrialBalanceResult> {
     const lines = await this.db
       .select({ account_id: journalEntryLines.account_id, debit: journalEntryLines.debit, credit: journalEntryLines.credit })
       .from(journalEntryLines)
       .innerJoin(journalEntries, eq(journalEntries.id, journalEntryLines.journal_entry_id))
-      .where(and(IN_LEDGER, lte(journalEntries.entry_date, asOf), branchId ? eq(journalEntries.branch_id, branchId) : undefined));
+      .where(
+        and(
+          IN_LEDGER,
+          lte(journalEntries.entry_date, asOf),
+          branchId ? eq(journalEntries.branch_id, branchId) : undefined,
+          companyId ? eq(journalEntries.company_id, companyId) : undefined
+        )
+      );
 
     const sumsByAccount = new Map<string, { debit: number; credit: number }>();
     for (const l of lines) {
@@ -52,11 +58,13 @@ export class AccountingReportsReader implements AccountingReportsReaderPort {
           balance: computeAccountBalance(accountType, sums.debit, sums.credit),
         };
       })
-      .sort((x, y) => x.code.localeCompare(y.code));
+      .sort((x, y) => x.code.localeCompare(y.code, undefined, { numeric: true }));
 
     return {
       asOf: asOf.toISOString().slice(0, 10),
       branchId: branchId ?? null,
+      companyId: companyId ?? null,
+      consolidated: false,
       rows,
       totalDebit: rows.reduce((s, r) => s + r.totalDebit, 0),
       totalCredit: rows.reduce((s, r) => s + r.totalCredit, 0),
@@ -118,7 +126,7 @@ export class AccountingReportsReader implements AccountingReportsReaderPort {
     });
 
     return {
-      account: { id: accountRow.id, code: accountRow.code, name: accountRow.name, accountType },
+      account: { id: accountRow.id, code: accountRow.code, name: accountRow.name, accountType, companyId: accountRow.company_id },
       from: from.toISOString().slice(0, 10),
       to: to.toISOString().slice(0, 10),
       openingBalance,
@@ -127,7 +135,7 @@ export class AccountingReportsReader implements AccountingReportsReaderPort {
     };
   }
 
-  async incomeStatement(from: Date, to: Date, branchId?: string | null): Promise<IncomeStatementResult> {
+  async incomeStatement(from: Date, to: Date, branchId?: string | null, companyId?: string | null): Promise<IncomeStatementResult> {
     const rows = await this.db
       .select({
         account_id: accounts.id,
@@ -146,7 +154,8 @@ export class AccountingReportsReader implements AccountingReportsReaderPort {
           gte(journalEntries.entry_date, from),
           lte(journalEntries.entry_date, to),
           inArray(accounts.account_type, ["REVENUE", "COGS", "EXPENSE"]),
-          branchId ? eq(journalEntries.branch_id, branchId) : undefined
+          branchId ? eq(journalEntries.branch_id, branchId) : undefined,
+          companyId ? eq(journalEntries.company_id, companyId) : undefined
         )
       );
 
@@ -184,6 +193,8 @@ export class AccountingReportsReader implements AccountingReportsReaderPort {
       from: from.toISOString().slice(0, 10),
       to: to.toISOString().slice(0, 10),
       branchId: branchId ?? null,
+      companyId: companyId ?? null,
+      consolidated: false,
       revenueLines,
       revenue,
       cogsLines,

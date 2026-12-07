@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { DATABASE, type Database } from "../../../../shared/database/database.token";
 import { Supplier, type SupplierStatus } from "../../domain/supplier.aggregate";
 import type { SupplierRepositoryPort } from "../../domain/ports/supplier-repository.port";
@@ -38,13 +38,21 @@ export class SupplierRepository implements SupplierRepositoryPort {
     return row ? this.toDomain(row) : null;
   }
 
-  async existsByName(name: string): Promise<boolean> {
-    const [row] = await this.db.select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.name, name.trim())).limit(1);
+  async existsByName(companyId: string, name: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: suppliers.id })
+      .from(suppliers)
+      .where(and(eq(suppliers.company_id, companyId), eq(suppliers.name, name.trim())))
+      .limit(1);
     return !!row;
   }
 
-  async list(): Promise<Supplier[]> {
-    const rows = await this.db.select().from(suppliers).orderBy(asc(suppliers.name));
+  async list(companyId?: string | null): Promise<Supplier[]> {
+    const rows = await this.db
+      .select()
+      .from(suppliers)
+      .where(companyId ? eq(suppliers.company_id, companyId) : undefined)
+      .orderBy(asc(suppliers.name));
     return rows.map((r) => this.toDomain(r));
   }
 
@@ -60,6 +68,7 @@ export class SupplierRepository implements SupplierRepositoryPort {
       status: supplier.status,
       legacy_supplier_id: supplier.legacySupplierId,
       created_at: supplier.createdAt,
+      ...(supplier.companyId ? { company_id: supplier.companyId } : {}),
     };
   }
 
@@ -74,6 +83,7 @@ export class SupplierRepository implements SupplierRepositoryPort {
       status: row.status as SupplierStatus,
       legacySupplierId: row.legacy_supplier_id,
       createdAt: row.created_at,
+      companyId: row.company_id,
     });
   }
 }

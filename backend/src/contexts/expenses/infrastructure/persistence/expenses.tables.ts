@@ -1,8 +1,7 @@
-// Drizzle table definitions for the expenses tables.
-// Column keys keep the database's snake_case names, so query rows have the same shape the API has always returned.
-// Triggers and functions are not modelled here; they live in the SQL migrations under backend/drizzle/.
 import { pgTable, text, timestamp, unique, check, uuid, boolean, numeric, foreignKey, index, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { companies } from "../../../companies/infrastructure/persistence/companies.tables";
+import { SATAMONI_COMPANY_ID } from "../../../companies/domain/company";
 import { localDate } from "../../../../shared/database/columns";
 import { accounts, journalEntries } from "../../../accounting/infrastructure/persistence/accounting.tables";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
@@ -16,13 +15,19 @@ export const expenseCategories = pgTable("expense_categories", {
   alert_threshold: numeric().$type<number>(),
   account_id: uuid(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  company_id: uuid().default(SATAMONI_COMPANY_ID).notNull(),
 }, (table) => [
+  foreignKey({
+      columns: [table.company_id],
+      foreignColumns: [companies.id],
+      name: "expense_categories_company_id_fkey"
+    }),
   foreignKey({
       columns: [table.account_id],
       foreignColumns: [accounts.id],
       name: "expense_categories_account_id_fkey"
     }),
-  unique("expense_categories_name_key").on(table.name),
+  unique("expense_categories_company_name_key").on(table.company_id, table.name),
 ]);
 
 export const expenses = pgTable("expenses", {

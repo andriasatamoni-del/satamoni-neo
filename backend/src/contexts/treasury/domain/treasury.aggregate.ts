@@ -10,19 +10,16 @@ export interface TreasuryProps {
   branchId: string | null;
   accountId: string;
   createdAt: Date;
+  companyId: string | null;
 }
 
-// Treasury - نفس مفهوم treasuries في الريبو القديم بالظبط: واجهة صديقة فوق حساب حقيقي في دليل الحسابات
-// (Accounting context) - مفيش رصيد مخزّن هنا خالص، بيتحسب لحظيًا من journal_entry_lines عن طريق
-// TreasuryBalanceReaderPort. درج الكاشير أثناء شيفته (تالت نوع خزينة في الريبو القديم) اتبنى قبل كده
-// كـcashier_shifts (Shifts context) - مش خزينة تالتة هنا عمدًا، نفس المفهوم بالظبط.
 export class Treasury {
   private constructor(
     public readonly id: string,
     private props: TreasuryProps
   ) {}
 
-  static register(input: { name: string; kind: string; branchId?: string | null; accountId: string }): Treasury {
+  static register(input: { name: string; kind: string; branchId?: string | null; accountId: string; companyId?: string | null }): Treasury {
     if (!TREASURY_KINDS.includes(input.kind as TreasuryKind)) throw new UnknownTreasuryKindError(input.kind);
     if (input.kind === "MAIN" && !input.branchId) throw new TreasuryBranchRequiredError();
 
@@ -32,6 +29,7 @@ export class Treasury {
       branchId: input.branchId ?? null,
       accountId: input.accountId,
       createdAt: new Date(),
+      companyId: input.companyId ?? null,
     });
   }
 
@@ -44,4 +42,5 @@ export class Treasury {
   get branchId(): string | null { return this.props.branchId; }
   get accountId(): string { return this.props.accountId; }
   get createdAt(): Date { return this.props.createdAt; }
+  get companyId(): string | null { return this.props.companyId; }
 }

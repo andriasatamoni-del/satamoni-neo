@@ -4,14 +4,9 @@ import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../domain/por
 import { JournalEntry } from "../../domain/journal-entry.aggregate";
 import type { GoodsReceiptConfirmedEvent } from "../../../procurement/domain/events/goods-receipt-confirmed.event";
 import { AccountingPostingService } from "../services/accounting-posting.service";
+import { POSTING_ROLE } from "../../domain/posting-role";
 
-// نفس أكواد المخزون/الحسابات الدائنة الفعلية في الريبو القديم بالظبط (1400/2100، راجع
-// routes/supplier-invoices.js وsupplier-payments.js)
-const INVENTORY_ACCOUNT_CODE = "1400";
-const ACCOUNTS_PAYABLE_ACCOUNT_CODE = "2100";
 
-// استلام بضاعة من غير مورد محدد (مشترى الكاشير الطارئ، PO-less) مالوش قيد AP خالص - نفس فلسفة الريبو
-// القديم بالظبط (فاتورة المورد هي اللي بتربط الاستلام بمورد فعليًا، مش الاستلام نفسه في الحالة دي)
 @Injectable()
 export class PostGoodsReceiptApJournalEntryHandler {
   private readonly logger = new Logger(PostGoodsReceiptApJournalEntryHandler.name);
@@ -25,12 +20,13 @@ export class PostGoodsReceiptApJournalEntryHandler {
   async handle(event: GoodsReceiptConfirmedEvent, opts?: { entryDate?: Date }): Promise<void> {
     if (!event.supplierId || event.totalValue <= 0) return;
 
-    const acc = await this.posting.requireAccounts([INVENTORY_ACCOUNT_CODE, ACCOUNTS_PAYABLE_ACCOUNT_CODE], "goods_receipt", event.goodsReceiptId);
+    const acc = await this.posting.requireAccounts([POSTING_ROLE.INVENTORY, POSTING_ROLE.SUPPLIER_PAYABLE], { branchId: event.branchId }, "goods_receipt", event.goodsReceiptId);
     if (!acc) return;
-    const inventoryAccount = acc[INVENTORY_ACCOUNT_CODE];
-    const apAccount = acc[ACCOUNTS_PAYABLE_ACCOUNT_CODE];
+    const inventoryAccount = acc[POSTING_ROLE.INVENTORY];
+    const apAccount = acc[POSTING_ROLE.SUPPLIER_PAYABLE];
 
     const entry = JournalEntry.register({
+      companyId: acc.companyId,
       entryDate: opts?.entryDate,
       sourceType: "goods_receipt",
       sourceId: event.goodsReceiptId,

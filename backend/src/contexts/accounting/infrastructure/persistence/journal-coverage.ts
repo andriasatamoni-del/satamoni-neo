@@ -234,28 +234,4 @@ export async function findJournalGaps(
   return gaps;
 }
 
-// Required chart-of-accounts mappings for the Release-1 automatic postings
-export const REQUIRED_ACCOUNTS: { code: string; purpose: string }[] = [
-  { code: "1100", purpose: "الكاش - قيد البيع وتصحيح الدفع" },
-  { code: "4100", purpose: "إيراد المبيعات - قيد البيع" },
-  { code: "5100", purpose: "تكلفة البضاعة المباعة (COGS)" },
-  { code: "1400", purpose: "المخزون - COGS والمشتريات والاستلام" },
-  { code: "2100", purpose: "الموردين (دائنون) - استلام البضاعة وفروق الفواتير" },
-  { code: "2400", purpose: "رواتب مستحقة - اعتماد الرواتب" },
-  { code: "6100", purpose: "مصروف الرواتب - اعتماد الرواتب" },
-  { code: "6950", purpose: "فروق كاش - تصحيح الدفع وفروق الشيفت والسائقين" },
-];
-
-export async function checkChartOfAccounts(db: Executor): Promise<{ code: string; purpose: string; present: boolean }[]> {
-  const rows = await db
-    .select({ code: accounts.code })
-    .from(accounts)
-    .where(
-      inArray(
-        accounts.code,
-        REQUIRED_ACCOUNTS.map((a) => a.code)
-      )
-    );
-  const present = new Set(rows.map((r) => r.code));
-  return REQUIRED_ACCOUNTS.map((a) => ({ ...a, present: present.has(a.code) }));
-}
+export { checkChartOfAccounts } from "./posting-account.queries";

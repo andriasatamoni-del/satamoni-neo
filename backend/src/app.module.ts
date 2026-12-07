@@ -10,6 +10,7 @@ import { AuditModule } from "./shared/audit/audit.module";
 import { IdentityAccessModule } from "./contexts/identity-access/identity-access.module";
 import { CrmModule } from "./contexts/crm/crm.module";
 import { BranchesModule } from "./contexts/branches/branches.module";
+import { CompaniesModule } from "./contexts/companies/companies.module";
 import { InventoryModule } from "./contexts/inventory/inventory.module";
 import { CatalogModule } from "./contexts/catalog/catalog.module";
 import { ProductionModule } from "./contexts/production/production.module";
@@ -46,6 +47,7 @@ import { MediaModule } from "./contexts/media/media.module";
     IdentityAccessModule,
     SettingsModule,
     BranchesModule,
+    CompaniesModule,
     CrmModule,
     InventoryModule,
     CatalogModule,

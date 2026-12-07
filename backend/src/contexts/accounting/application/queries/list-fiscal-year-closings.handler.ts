@@ -10,7 +10,7 @@ import {
 export class ListFiscalYearClosingsHandler {
   constructor(@Inject(FISCAL_YEAR_CLOSING_REPOSITORY) private readonly closings: FiscalYearClosingRepositoryPort) {}
 
-  execute(page?: PageRequest): Promise<{ rows: FiscalYearClosing[]; total: number }> {
-    return this.closings.listPage(page);
+  execute(page?: PageRequest, companyId?: string | null): Promise<{ rows: FiscalYearClosing[]; total: number }> {
+    return this.closings.listPage(page, companyId);
   }
 }

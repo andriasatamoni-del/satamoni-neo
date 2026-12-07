@@ -1,9 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, count, desc, eq } from "drizzle-orm";
 import { paginate, totalOf } from "../../../../shared/database/pagination";
 import type { PageRequest } from "../../../../shared/http/list-query.dto";
 import { DATABASE, type Database } from "../../../../shared/database/database.token";
-import { Account, type AccountType } from "../../domain/account.aggregate";
+import { Account, type AccountType, type NormalBalance } from "../../domain/account.aggregate";
 import type { AccountRepositoryPort } from "../../domain/ports/account-repository.port";
 import { accounts } from "./accounting.tables";
 
@@ -34,13 +34,17 @@ export class AccountRepository implements AccountRepositoryPort {
     return row ? this.toDomain(row) : null;
   }
 
-  async findByCode(code: string): Promise<Account | null> {
-    const [row] = await this.db.select().from(accounts).where(eq(accounts.code, code.trim())).limit(1);
+  async findByCode(companyId: string, code: string): Promise<Account | null> {
+    const [row] = await this.db.select().from(accounts).where(and(eq(accounts.company_id, companyId), eq(accounts.code, code.trim()))).limit(1);
     return row ? this.toDomain(row) : null;
   }
 
-  async existsByCode(code: string): Promise<boolean> {
-    const [row] = await this.db.select({ id: accounts.id }).from(accounts).where(eq(accounts.code, code.trim())).limit(1);
+  async existsByCode(companyId: string, code: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.company_id, companyId), eq(accounts.code, code.trim())))
+      .limit(1);
     return !!row;
   }
 
@@ -53,9 +57,10 @@ export class AccountRepository implements AccountRepositoryPort {
     return (await this.listPage()).rows;
   }
 
-  async listPage(page?: PageRequest): Promise<{ rows: Account[]; total: number }> {
-    const query = this.db.select().from(accounts).orderBy(asc(accounts.code), desc(accounts.id)).$dynamic();
-    const { rows, total } = await paginate(query, page, async () => totalOf(await this.db.select({ total: count() }).from(accounts)));
+  async listPage(page?: PageRequest, companyId?: string | null): Promise<{ rows: Account[]; total: number }> {
+    const where = companyId ? eq(accounts.company_id, companyId) : undefined;
+    const query = this.db.select().from(accounts).where(where).orderBy(asc(accounts.code), desc(accounts.id)).$dynamic();
+    const { rows, total } = await paginate(query, page, async () => totalOf(await this.db.select({ total: count() }).from(accounts).where(where)));
     return { rows: rows.map((r) => this.toDomain(r)), total };
   }
 
@@ -71,6 +76,10 @@ export class AccountRepository implements AccountRepositoryPort {
       is_system_account: account.isSystemAccount,
       legacy_account_id: account.legacyAccountId,
       created_at: account.createdAt,
+      name_en: account.nameEn,
+      normal_balance: account.normalBalance,
+      is_postable: account.isPostable,
+      ...(account.companyId ? { company_id: account.companyId } : {}),
     };
   }
 
@@ -85,6 +94,10 @@ export class AccountRepository implements AccountRepositoryPort {
       isSystemAccount: row.is_system_account,
       legacyAccountId: row.legacy_account_id,
       createdAt: row.created_at,
+      companyId: row.company_id,
+      nameEn: row.name_en,
+      normalBalance: row.normal_balance as NormalBalance | null,
+      isPostable: row.is_postable,
     });
   }
 }

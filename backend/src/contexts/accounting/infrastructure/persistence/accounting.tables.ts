@@ -1,11 +1,10 @@
-// Drizzle table definitions for the accounting tables.
-// Column keys keep the database's snake_case names, so query rows have the same shape the API has always returned.
-// Triggers and functions are not modelled here; they live in the SQL migrations under backend/drizzle/.
 import { pgTable, pgSequence, text, timestamp, unique, check, uuid, boolean, integer, numeric, foreignKey, uniqueIndex, index, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { localDate } from "../../../../shared/database/columns";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
 import { users } from "../../../identity-access/infrastructure/persistence/identity-access.tables";
+import { companies } from "../../../companies/infrastructure/persistence/companies.tables";
+import { SATAMONI_COMPANY_ID } from "../../../companies/domain/company";
 
 export const journalEntryNumberSeq = pgSequence("journal_entry_number_seq", {  startWith: "1", increment: "1", minValue: "1", maxValue: "9223372036854775807", cache: "1", cycle: false })
 
@@ -20,6 +19,10 @@ export const accounts = pgTable("accounts", {
   is_system_account: boolean().default(false).notNull(),
   legacy_account_id: integer(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  company_id: uuid().default(SATAMONI_COMPANY_ID).notNull(),
+  name_en: text(),
+  normal_balance: text(),
+  is_postable: boolean().default(true).notNull(),
 }, (table) => [
   foreignKey({
       columns: [table.branch_id],
@@ -27,11 +30,17 @@ export const accounts = pgTable("accounts", {
       name: "accounts_branch_id_fkey"
     }),
   foreignKey({
+      columns: [table.company_id],
+      foreignColumns: [companies.id],
+      name: "accounts_company_id_fkey"
+    }),
+  foreignKey({
       columns: [table.parent_account_id],
       foreignColumns: [table.id],
       name: "accounts_parent_account_id_fkey"
     }),
-  unique("accounts_code_key").on(table.code),
+  unique("accounts_company_code_key").on(table.company_id, table.code),
+  check("accounts_normal_balance_check", sql`normal_balance IS NULL OR normal_balance = ANY (ARRAY['DEBIT'::text, 'CREDIT'::text])`),
   check("accounts_account_type_check", sql`account_type = ANY (ARRAY['ASSET'::text, 'LIABILITY'::text, 'EQUITY'::text, 'REVENUE'::text, 'COGS'::text, 'EXPENSE'::text])`),
 ]);
 
@@ -87,7 +96,13 @@ export const fiscalYearClosings = pgTable("fiscal_year_closings", {
   closed_by: uuid(),
   closed_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
   journal_entry_id: uuid().notNull(),
+  company_id: uuid().default(SATAMONI_COMPANY_ID).notNull(),
 }, (table) => [
+  foreignKey({
+      columns: [table.company_id],
+      foreignColumns: [companies.id],
+      name: "fiscal_year_closings_company_id_fkey"
+    }),
   foreignKey({
       columns: [table.closed_by],
       foreignColumns: [users.id],
@@ -98,7 +113,7 @@ export const fiscalYearClosings = pgTable("fiscal_year_closings", {
       foreignColumns: [journalEntries.id],
       name: "fiscal_year_closings_journal_entry_id_fkey"
     }),
-  unique("fiscal_year_closings_year_key").on(table.year),
+  unique("fiscal_year_closings_company_year_key").on(table.company_id, table.year),
 ]);
 
 export const journalEntries = pgTable("journal_entries", {
@@ -117,7 +132,14 @@ export const journalEntries = pgTable("journal_entries", {
   reversal_reason: text(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
   posted_by: uuid(),
+  company_id: uuid().default(SATAMONI_COMPANY_ID).notNull(),
 }, (table) => [
+  index("idx_journal_entries_company_date").using("btree", table.company_id.asc().nullsLast(), table.entry_date.asc().nullsLast()),
+  foreignKey({
+      columns: [table.company_id],
+      foreignColumns: [companies.id],
+      name: "journal_entries_company_id_fkey"
+    }),
   index("idx_journal_entries_branch_date").using("btree", table.branch_id.asc().nullsLast(), table.entry_date.asc().nullsLast()),
   index("idx_journal_entries_created_at").using("btree", table.created_at.desc().nullsFirst()),
   index("idx_journal_entries_entry_date").using("btree", table.entry_date.asc().nullsLast()),
@@ -146,4 +168,37 @@ export const journalEntries = pgTable("journal_entries", {
     }),
   unique("journal_entries_entry_number_key").on(table.entry_number),
   check("journal_entries_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'POSTED'::text, 'REVERSED'::text])`),
+]);
+
+export const companyPostingAccounts = pgTable("company_posting_accounts", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  role: text().notNull(),
+  branch_id: uuid(),
+  account_id: uuid().notNull(),
+  updated_by: uuid(),
+  updated_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("uq_company_posting_accounts_company_role").using("btree", table.company_id.asc().nullsLast(), table.role.asc().nullsLast()).where(sql`(branch_id IS NULL)`),
+  uniqueIndex("uq_company_posting_accounts_branch_role").using("btree", table.company_id.asc().nullsLast(), table.role.asc().nullsLast(), table.branch_id.asc().nullsLast()).where(sql`(branch_id IS NOT NULL)`),
+  foreignKey({
+      columns: [table.company_id],
+      foreignColumns: [companies.id],
+      name: "company_posting_accounts_company_id_fkey"
+    }),
+  foreignKey({
+      columns: [table.branch_id],
+      foreignColumns: [branches.id],
+      name: "company_posting_accounts_branch_id_fkey"
+    }),
+  foreignKey({
+      columns: [table.account_id],
+      foreignColumns: [accounts.id],
+      name: "company_posting_accounts_account_id_fkey"
+    }),
+  foreignKey({
+      columns: [table.updated_by],
+      foreignColumns: [users.id],
+      name: "company_posting_accounts_updated_by_fkey"
+    }),
 ]);

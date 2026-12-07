@@ -4,11 +4,8 @@ import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../domain/por
 import { JournalEntry } from "../../domain/journal-entry.aggregate";
 import type { PayrollRunApprovedEvent } from "../../../hr-payroll/domain/events/payroll-run-approved.event";
 import { AccountingPostingService } from "../services/accounting-posting.service";
+import { POSTING_ROLE } from "../../domain/posting-role";
 
-// كود حسابات "الرواتب" (مصروف) و"رواتب مستحقة" (التزام) - نفس أكواد دليل الحسابات الفعلي في الريبو
-// القديم بالظبط (6100/2400)، نفس فلسفة post-order-sale-journal-entry.handler.ts بالحرف
-const SALARIES_EXPENSE_ACCOUNT_CODE = "6100";
-const SALARIES_PAYABLE_ACCOUNT_CODE = "2400";
 
 @Injectable()
 export class PostPayrollJournalEntryHandler {
@@ -23,12 +20,13 @@ export class PostPayrollJournalEntryHandler {
   async handle(event: PayrollRunApprovedEvent, opts?: { entryDate?: Date }): Promise<void> {
     if (event.totalNetPay <= 0) return;
 
-    const acc = await this.posting.requireAccounts([SALARIES_EXPENSE_ACCOUNT_CODE, SALARIES_PAYABLE_ACCOUNT_CODE], "payroll_run", event.payrollRunId);
+    const acc = await this.posting.requireAccounts([POSTING_ROLE.SALARIES_EXPENSE, POSTING_ROLE.SALARIES_PAYABLE], {}, "payroll_run", event.payrollRunId);
     if (!acc) return;
-    const expenseAccount = acc[SALARIES_EXPENSE_ACCOUNT_CODE];
-    const payableAccount = acc[SALARIES_PAYABLE_ACCOUNT_CODE];
+    const expenseAccount = acc[POSTING_ROLE.SALARIES_EXPENSE];
+    const payableAccount = acc[POSTING_ROLE.SALARIES_PAYABLE];
 
     const entry = JournalEntry.register({
+      companyId: acc.companyId,
       entryDate: opts?.entryDate,
       sourceType: "payroll_run",
       sourceId: event.payrollRunId,

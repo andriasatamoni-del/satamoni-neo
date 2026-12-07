@@ -14,10 +14,9 @@ export interface SupplierProps {
   status: SupplierStatus;
   legacySupplierId: number | null;
   createdAt: Date;
+  companyId: string | null;
 }
 
-// Supplier - نفس مفهوم suppliers في الريبو القديم. مفيش DELETE خالص - مورد مرتبط بمعاملات تاريخية بيتقفل
-// بـstatus بس (نفس فلسفة الريبو القديم بالظبط).
 export class Supplier {
   private constructor(
     public readonly id: string,
@@ -32,6 +31,7 @@ export class Supplier {
     address?: string | null;
     paymentTerms?: string | null;
     legacySupplierId?: number | null;
+    companyId?: string | null;
   }): Supplier {
     const name = input.name.trim();
     if (!name) throw new SupplierNameRequiredError();
@@ -46,6 +46,7 @@ export class Supplier {
       status: "ACTIVE",
       legacySupplierId: input.legacySupplierId ?? null,
       createdAt: new Date(),
+      companyId: input.companyId ?? null,
     });
   }
 
@@ -81,4 +82,5 @@ export class Supplier {
   get status(): SupplierStatus { return this.props.status; }
   get legacySupplierId(): number | null { return this.props.legacySupplierId; }
   get createdAt(): Date { return this.props.createdAt; }
+  get companyId(): string | null { return this.props.companyId; }
 }

@@ -1,0 +1,70 @@
+{
+  "satamoni": [
+    { "role": "cash", "auto": false, "branches": [
+      { "match": "محرم", "code": "1.1.1.1.01" },
+      { "match": "براهيم", "code": "1.1.1.1.02" },
+      { "match": "عصافر", "code": "1.1.1.1.03" }
+    ] },
+    { "role": "sales_revenue", "auto": false, "code": "4.1.1" },
+    { "role": "cogs", "auto": false, "code": "5.1" },
+    { "role": "inventory", "auto": false, "branches": [
+      { "match": "محرم", "code": "1.1.6.4" },
+      { "match": "براهيم", "code": "1.1.6.5" },
+      { "match": "عصافر", "code": "1.1.6.6" }
+    ] },
+    { "role": "salaries_payable", "auto": false, "code": "2.1.3" },
+    { "role": "salaries_expense", "auto": false, "code": "6.1.1" },
+    { "role": "cash_variance", "auto": false, "code": "6.9.1" },
+    { "role": "other_operating_expense", "auto": false, "code": "6.7.3" },
+    { "role": "production_variance", "auto": false, "code": "5.4" },
+    { "role": "retained_earnings", "auto": false, "code": "3.3" },
+    { "role": "current_year_result", "auto": true, "code": "3.4" },
+    { "role": "opening_balance_equity", "auto": true, "code": "3.5" },
+    { "role": "delivery_fee_revenue", "auto": true, "code": "4.2" },
+    { "role": "sales_discounts", "auto": true, "code": "4.3.1" },
+    { "role": "sales_returns", "auto": true, "code": "4.3.2" },
+    { "role": "card_in_transit", "auto": true, "branches": [
+      { "match": "محرم", "code": "1.1.3.3.01" },
+      { "match": "براهيم", "code": "1.1.3.3.02" },
+      { "match": "عصافر", "code": "1.1.3.3.03" }
+    ] },
+    { "role": "talabat_receivable", "auto": true, "code": "1.1.4.1" },
+    { "role": "talabat_sales", "auto": true, "code": "4.1.3" },
+    { "role": "instapay", "auto": true, "code": "1.1.3.1.01" },
+    { "role": "orange_cash", "auto": true, "code": "1.1.3.2.01" },
+    { "role": "card_fees", "auto": true, "code": "6.3.4" },
+    { "role": "inventory_wastage", "auto": true, "code": "5.3" },
+    { "role": "stock_overage", "auto": true, "code": "4.4.2" },
+    { "role": "employee_advances", "auto": true, "code": "1.1.7.1" },
+    { "role": "accrued_expenses", "auto": true, "code": "2.1.4" },
+    { "role": "vat_payable", "auto": true, "code": "2.1.5" },
+    { "role": "purchase_discounts", "auto": true, "code": "4.4.1" },
+    { "role": "intercompany_payable", "auto": true, "code": "2.1.1.3" }
+  ],
+  "vanda_trade": [
+    { "role": "cash", "auto": true, "code": "1.1.1.1" },
+    { "role": "sales_revenue", "auto": true, "code": "4.2" },
+    { "role": "cogs", "auto": true, "code": "5.1" },
+    { "role": "inventory", "auto": true, "code": "1.1.6.1" },
+    { "role": "supplier_payable", "auto": true, "code": "2.1.1.1" },
+    { "role": "salaries_payable", "auto": true, "code": "2.1.3" },
+    { "role": "salaries_expense", "auto": true, "code": "6.2.1" },
+    { "role": "cash_variance", "auto": true, "code": "6.9.1" },
+    { "role": "other_operating_expense", "auto": true, "code": "6.10" },
+    { "role": "production_variance", "auto": true, "code": "5.5" },
+    { "role": "retained_earnings", "auto": true, "code": "3.3" },
+    { "role": "current_year_result", "auto": true, "code": "3.4" },
+    { "role": "opening_balance_equity", "auto": true, "code": "3.5" },
+    { "role": "sales_discounts", "auto": true, "code": "4.3.1" },
+    { "role": "sales_returns", "auto": true, "code": "4.3.2" },
+    { "role": "card_in_transit", "auto": true, "code": "1.1.3.2" },
+    { "role": "instapay", "auto": true, "code": "1.1.3.1" },
+    { "role": "orange_cash", "auto": true, "code": "1.1.3.1" },
+    { "role": "card_fees", "auto": true, "code": "6.6.1" },
+    { "role": "inventory_wastage", "auto": true, "code": "5.4" },
+    { "role": "stock_overage", "auto": true, "code": "4.4.2" },
+    { "role": "employee_advances", "auto": true, "code": "1.1.7.1" },
+    { "role": "accrued_expenses", "auto": true, "code": "2.1.4" },
+    { "role": "purchase_discounts", "auto": true, "code": "4.4.1" }
+  ]
+}

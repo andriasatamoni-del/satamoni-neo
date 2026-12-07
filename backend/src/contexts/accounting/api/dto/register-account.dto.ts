@@ -14,4 +14,5 @@ export class RegisterAccountDto {
   @IsOptional() @IsUUID() parentAccountId?: string;
   @IsOptional() @IsUUID() branchId?: string;
   @IsOptional() @IsBoolean() isSystemAccount?: boolean;
+  @IsOptional() @IsUUID() companyId?: string;
 }

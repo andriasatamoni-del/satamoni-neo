@@ -7,7 +7,7 @@ import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../domain/por
 export class ListAccountsHandler {
   constructor(@Inject(ACCOUNT_REPOSITORY) private readonly accounts: AccountRepositoryPort) {}
 
-  async execute(page?: PageRequest): Promise<{ rows: Account[]; total: number }> {
-    return this.accounts.listPage(page);
+  async execute(page?: PageRequest, companyId?: string | null): Promise<{ rows: Account[]; total: number }> {
+    return this.accounts.listPage(page, companyId);
   }
 }

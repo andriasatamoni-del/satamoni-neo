@@ -1,6 +1,7 @@
 export * from "../../contexts/accounting/infrastructure/persistence/accounting.tables";
 export * from "../../contexts/branch-day/infrastructure/persistence/branch-day.tables";
 export * from "../../contexts/branches/infrastructure/persistence/branches.tables";
+export * from "../../contexts/companies/infrastructure/persistence/companies.tables";
 export * from "../../contexts/catalog/infrastructure/persistence/catalog.tables";
 export * from "../../contexts/crm/infrastructure/persistence/crm.tables";
 export * from "../../contexts/customers/infrastructure/persistence/customers.tables";

@@ -63,6 +63,7 @@ export class BranchRepository implements BranchRepositoryPort {
       is_central_kitchen: branch.isCentralKitchen,
       supports_dine_in: branch.supportsDineIn,
       legacy_branch_id: branch.legacyBranchId,
+      ...(branch.companyId ? { company_id: branch.companyId } : {}),
     };
   }
 
@@ -77,6 +78,7 @@ export class BranchRepository implements BranchRepositoryPort {
       isCentralKitchen: row.is_central_kitchen,
       supportsDineIn: row.supports_dine_in,
       legacyBranchId: row.legacy_branch_id,
+      companyId: row.company_id,
     });
   }
 }

@@ -4,6 +4,8 @@ import { AccountCodeRequiredError, UnknownAccountTypeError } from "./errors";
 export const ACCOUNT_TYPES = ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "COGS", "EXPENSE"] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
+export type NormalBalance = "DEBIT" | "CREDIT";
+
 export interface AccountProps {
   code: string;
   name: string;
@@ -14,10 +16,12 @@ export interface AccountProps {
   isSystemAccount: boolean;
   legacyAccountId: number | null;
   createdAt: Date;
+  companyId: string | null;
+  nameEn: string | null;
+  normalBalance: NormalBalance | null;
+  isPostable: boolean;
 }
 
-// Account - نفس مفهوم accounts في الريبو القديم بالظبط (دليل الحسابات). مفيش تغيير في القواعد الجوهرية
-// هنا عمدًا - راجع خطة إعادة البناء: "Explicitly do not redesign the double-entry ledger's rules".
 export class Account {
   private constructor(
     public readonly id: string,
@@ -32,6 +36,10 @@ export class Account {
     branchId?: string | null;
     isSystemAccount?: boolean;
     legacyAccountId?: number | null;
+    companyId?: string | null;
+    nameEn?: string | null;
+    normalBalance?: NormalBalance | null;
+    isPostable?: boolean;
   }): Account {
     const code = input.code.trim();
     if (!code) throw new AccountCodeRequiredError();
@@ -47,6 +55,10 @@ export class Account {
       isSystemAccount: !!input.isSystemAccount,
       legacyAccountId: input.legacyAccountId ?? null,
       createdAt: new Date(),
+      companyId: input.companyId ?? null,
+      nameEn: input.nameEn ?? null,
+      normalBalance: input.normalBalance ?? null,
+      isPostable: input.isPostable ?? true,
     });
   }
 
@@ -57,8 +69,6 @@ export class Account {
   deactivate(): void { this.props.isActive = false; }
   activate(): void { this.props.isActive = true; }
 
-  // بيتنفّذ وقت إعادة استيراد دليل الحسابات (idempotent) - عشان تحديثات فعلية في الريبو القديم (تغيير
-  // اسم حساب، نقل فرع، أو ضبط الأب بعد ما كل الحسابات اتسجلت) تنعكس هنا كمان، مش بس أول استيراد
   updateDetails(input: { name: string; accountType: string; parentAccountId?: string | null; branchId?: string | null; isActive?: boolean; isSystemAccount?: boolean }): void {
     if (!ACCOUNT_TYPES.includes(input.accountType as AccountType)) throw new UnknownAccountTypeError(input.accountType);
     this.props.name = input.name.trim();
@@ -78,4 +88,8 @@ export class Account {
   get isSystemAccount(): boolean { return this.props.isSystemAccount; }
   get legacyAccountId(): number | null { return this.props.legacyAccountId; }
   get createdAt(): Date { return this.props.createdAt; }
+  get companyId(): string | null { return this.props.companyId; }
+  get nameEn(): string | null { return this.props.nameEn; }
+  get normalBalance(): NormalBalance | null { return this.props.normalBalance; }
+  get isPostable(): boolean { return this.props.isPostable; }
 }

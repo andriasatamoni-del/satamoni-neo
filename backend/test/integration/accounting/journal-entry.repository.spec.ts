@@ -1,3 +1,4 @@
+import { CompanyRepository } from "../../../src/contexts/companies/infrastructure/persistence/company.repository";
 import { AccountRepository } from "../../../src/contexts/accounting/infrastructure/persistence/account.repository";
 import { JournalEntryRepository } from "../../../src/contexts/accounting/infrastructure/persistence/journal-entry.repository";
 import { Account } from "../../../src/contexts/accounting/domain/account.aggregate";
@@ -18,7 +19,7 @@ describe("JournalEntryRepository + DB-level invariants (trigger حقيقي)", ()
   beforeAll(async () => {
     db = createScriptDb(process.env.DATABASE_URL as string);
     accountRepo = new AccountRepository(db);
-    entryRepo = new JournalEntryRepository(db);
+    entryRepo = new JournalEntryRepository(db, new CompanyRepository(db));
 
     const cash = Account.register({ code: "1010-je-جست", name: "الصندوق", accountType: "ASSET" });
     const sales = Account.register({ code: "4010-je-جست", name: "إيراد المبيعات", accountType: "REVENUE" });

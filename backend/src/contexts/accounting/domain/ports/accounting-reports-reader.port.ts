@@ -13,6 +13,8 @@ export interface TrialBalanceRow {
 export interface TrialBalanceResult {
   asOf: string;
   branchId: string | null;
+  companyId: string | null;
+  consolidated: false;
   rows: TrialBalanceRow[];
   totalDebit: number;
   totalCredit: number;
@@ -29,7 +31,7 @@ export interface GeneralLedgerLine {
 }
 
 export interface GeneralLedgerResult {
-  account: { id: string; code: string; name: string; accountType: AccountType };
+  account: { id: string; code: string; name: string; accountType: AccountType; companyId: string };
   from: string;
   to: string;
   openingBalance: number;
@@ -48,6 +50,8 @@ export interface IncomeStatementResult {
   from: string;
   to: string;
   branchId: string | null;
+  companyId: string | null;
+  consolidated: false;
   revenueLines: IncomeStatementLine[];
   revenue: number;
   cogsLines: IncomeStatementLine[];
@@ -59,9 +63,9 @@ export interface IncomeStatementResult {
 }
 
 export interface AccountingReportsReaderPort {
-  trialBalance(asOf: Date, branchId?: string | null): Promise<TrialBalanceResult>;
+  trialBalance(asOf: Date, branchId?: string | null, companyId?: string | null): Promise<TrialBalanceResult>;
   generalLedger(accountId: string, from: Date, to: Date): Promise<GeneralLedgerResult | null>;
-  incomeStatement(from: Date, to: Date, branchId?: string | null): Promise<IncomeStatementResult>;
+  incomeStatement(from: Date, to: Date, branchId?: string | null, companyId?: string | null): Promise<IncomeStatementResult>;
 }
 
 export const ACCOUNTING_REPORTS_READER = Symbol("ACCOUNTING_REPORTS_READER");

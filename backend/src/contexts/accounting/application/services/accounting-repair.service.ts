@@ -32,13 +32,6 @@ export interface RepairResult {
 
 const AUTO_SOURCE_TYPES = ["order_sale", "order_cogs", "goods_receipt", "payroll_run", "payment_adjustment", "purchase", "cash_drawer_entry", "shift_variance"];
 
-// Phase 3.1 (BL-08): safe, authorised, idempotent repair of missing journals for eligible historical transactions.
-//  * Idempotent: every posting goes through AccountingPostingService.postOnce / reverseBySource (one journal per source; DB unique index
-//    as the last line of defence), so running it twice - or racing with the normal flow - can never double post.
-//  * Dated on the ORIGINAL Cairo business date of the transaction, never "today"; if that accounting period is closed the item FAILS with
-//    an explicit reason instead of silently posting into another period.
-//  * Strict about accounts even when the system runs in "deferred" mode: a still-missing account is reported, never skipped silently.
-//  * Each item is its own savepoint (one failure never blocks the rest) and writes its own audit row (ACCOUNTING_REPAIR) with the outcome.
 @Injectable()
 export class AccountingRepairService {
   constructor(
@@ -53,10 +46,10 @@ export class AccountingRepairService {
     private readonly postAdjustment: PostPaymentAdjustmentJournalEntryHandler
   ) {}
 
-  async readiness() {
-    const accounts = await checkChartOfAccounts(this.db);
+  async readiness(companyId?: string | null) {
+    const accounts = await checkChartOfAccounts(this.db, companyId);
     const missing = accounts.filter((a) => !a.present);
-    return { enforcement: accountingEnforcement(), ready: missing.length === 0, accounts, missing: missing.map((a) => a.code) };
+    return { enforcement: accountingEnforcement(), companyId: companyId ?? null, ready: missing.length === 0, accounts, missing: [...new Set(missing.map((a) => a.code))] };
   }
 
   async coverage(filter: { branchId?: string | null; kinds?: GapKind[]; limit?: number } = {}) {
@@ -66,9 +59,7 @@ export class AccountingRepairService {
     return { total: gaps.length, byKind, gaps };
   }
 
-  // Dated duplicates / UTC-vs-Cairo date drift of automatically posted journals (historical records are reported, never rewritten)
   async businessDateDrift(limit = 200) {
-    // mapped through entry_date so the Cairo date comes back exactly like the column does
     const cairoDate = sql<Date>`(${journalEntries.created_at} AT TIME ZONE 'Africa/Cairo')::date`.mapWith(journalEntries.entry_date);
     const rows = await this.db
       .select({
@@ -109,7 +100,6 @@ export class AccountingRepairService {
         });
       } catch (err) {
         result = { kind: gap.kind, sourceId: gap.sourceId, outcome: "FAILED", reason: dbErrorMessage(err) };
-        // the failed attempt is recorded too (its own writes were rolled back to the savepoint)
         await this.recordAudit(gap, result, input.actorUserId).catch(() => undefined);
       }
       results.push(result);
@@ -259,7 +249,6 @@ export class AccountingRepairService {
     }
   }
 
-  // The handlers are no-ops in deferred mode when accounts are missing: confirm the journal really exists before claiming success
   private async verifyPosted(base: { kind: GapKind; sourceId: string }, sourceType: string, sourceId: string): Promise<RepairResult> {
     const [row] = await this.db
       .select({ n: count() })

@@ -55,6 +55,7 @@ import {
 } from "./demo-data";
 import { placeholderPng } from "./png";
 import { between, count, handler, pick, round2, type SeedContext } from "./seed-context";
+import { SATAMONI_COMPANY_ID } from "../../../src/contexts/companies/domain/company";
 
 const DEMO_TALABAT_MARKUP = 1.4;
 
@@ -108,6 +109,7 @@ async function seedChartOfAccounts(ctx: SeedContext) {
       code: spec.code,
       name: spec.name,
       accountType: spec.type,
+      companyId: SATAMONI_COMPANY_ID,
       parentAccountId: spec.parent ? ctx.accounts[spec.parent] : null,
       isSystemAccount: spec.system ?? false,
     });

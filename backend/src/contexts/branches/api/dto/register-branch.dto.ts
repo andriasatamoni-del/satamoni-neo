@@ -1,4 +1,4 @@
-import { IsBoolean, IsNumber, IsOptional, IsString } from "class-validator";
+import { IsBoolean, IsNumber, IsOptional, IsString, IsUUID } from "class-validator";
 
 export class RegisterBranchDto {
   @IsString()
@@ -11,4 +11,5 @@ export class RegisterBranchDto {
   @IsOptional() @IsNumber() lng?: number;
   @IsOptional() @IsBoolean() isCentralKitchen?: boolean;
   @IsOptional() @IsBoolean() supportsDineIn?: boolean;
+  @IsOptional() @IsUUID() companyId?: string;
 }

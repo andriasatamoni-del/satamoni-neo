@@ -23,12 +23,13 @@ export interface JournalEntryLine {
 }
 
 export interface JournalEntryProps {
-  entryNumber: string | null; // بيتحدد وقت الحفظ الأول بس (sequence، راجع JournalEntryRepository) - نفس فلسفة id المولّد من القاعدة
+  entryNumber: string | null;
   entryDate: Date;
   description: string | null;
   sourceType: string;
   sourceId: string | null;
   branchId: string | null;
+  companyId: string | null;
   status: JournalEntryStatus;
   lines: JournalEntryLine[];
   createdBy: string | null;
@@ -40,11 +41,6 @@ export interface JournalEntryProps {
   createdAt: Date;
 }
 
-// JournalEntry - نفس مفهوم journal_entries+journal_entry_lines في الريبو القديم بنفس القواعد الجوهرية
-// بالظبط (مش إعادة تصميم): كل قيد لازم يكون متزن (مجموع مدين = مجموع دائن)، كل سطر مدين أو دائن مش
-// الاتنين، وقيد POSTED غير قابل للتعديل إطلاقًا - أي تصحيح لازم قيد عكسي جديد (reverse()) مش تعديل
-// مباشر. التحقق هنا على مستوى الدومين (defense أول)، ومتكرر تاني بـtrigger حقيقي على مستوى القاعدة
-// (migration 009_create_accounting_tables) - نفس فلسفة الريبو القديم بالضبط ("مش تطبيقي بس").
 export class JournalEntry {
   private constructor(
     public readonly id: string,
@@ -57,6 +53,7 @@ export class JournalEntry {
     sourceType: string;
     sourceId?: string | null;
     branchId?: string | null;
+    companyId?: string | null;
     lines: { accountId: string; debit: number; credit: number; description?: string | null; referenceType?: string | null; referenceId?: string | null }[];
     createdBy?: string | null;
   }): JournalEntry {
@@ -67,7 +64,7 @@ export class JournalEntry {
     const lines: JournalEntryLine[] = input.lines.map((l) => {
       const hasDebit = l.debit > 0;
       const hasCredit = l.credit > 0;
-      if (hasDebit === hasCredit) throw new InvalidJournalEntryLineError(); // الاتنين موجبين، أو الاتنين صفر
+      if (hasDebit === hasCredit) throw new InvalidJournalEntryLineError();
       totalDebit += l.debit;
       totalCredit += l.credit;
       return {
@@ -82,20 +79,16 @@ export class JournalEntry {
     });
     if (Math.abs(totalDebit - totalCredit) > 0.0000001) throw new UnbalancedJournalEntryError(totalDebit, totalCredit);
 
-    // القيود الآلية (من الأحداث التشغيلية - بيع/رواتب/جرد...إلخ) بتتسجل POSTED مباشرة زي ما هي دايمًا -
-    // نفس فلسفة الريبو القديم. القيد اليدوي بس (sourceType="manual"، محاسب بيكتبه بنفسه من شاشة الحسابات)
-    // بيتسجل DRAFT ومحتاج خطوة post() منفصلة - نفس autoPost:false في routes/accounting.js بالريبو
-    // القديم بالحرف: مراجعة قبل الترحيل، مش ترحيل تلقائي لحاجة محدش راجعها
     const isManual = input.sourceType === "manual";
     const now = new Date();
     return new JournalEntry(randomUUID(), {
       entryNumber: null,
-      // BL-12: the accounting date is the Cairo business date of the transaction, never the UTC date
       entryDate: input.entryDate ?? businessDate(now),
       description: input.description ?? null,
       sourceType: input.sourceType,
       sourceId: input.sourceId ?? null,
       branchId: input.branchId ?? null,
+      companyId: input.companyId ?? null,
       status: isManual ? "DRAFT" : "POSTED",
       lines,
       createdBy: input.createdBy ?? null,
@@ -116,8 +109,10 @@ export class JournalEntry {
     this.props.entryNumber = entryNumber;
   }
 
-  // ترحيل قيد يدوي (DRAFT -> POSTED) - راجع مراجعة صريحة، مش جزء من التسجيل نفسه. لازم صلاحية
-  // accounting.post منفصلة عن accounting.create على مستوى الـAPI (فصل مهام حقيقي، مش شكلي)
+  assignCompany(companyId: string): void {
+    this.props.companyId = companyId;
+  }
+
   post(input: { postedBy?: string | null }): void {
     if (this.props.status !== "DRAFT") throw new JournalEntryNotDraftError();
     this.props.status = "POSTED";
@@ -125,8 +120,6 @@ export class JournalEntry {
     this.props.postedAt = new Date();
   }
 
-  // بيرجع قيد عكسي جديد (كل سطر بمقلوب مدين/دائن) - القيد الأصلي مايتلمسش خالص، بيفضل POSTED وموجود
-  // للأبد بس معلّم إنه اترجع منه قيد عكسي (نفس فلسفة الريبو القديم - "التصحيح الوحيد المسموح: قيد عكسي")
   reverse(input: { reversedBy?: string | null; reason?: string | null }): JournalEntry {
     if (this.props.status === "REVERSED") throw new JournalEntryAlreadyReversedError();
     if (this.props.status !== "POSTED") throw new JournalEntryNotPostedError();
@@ -152,6 +145,7 @@ export class JournalEntry {
       sourceType: "reversal",
       sourceId: this.id,
       branchId: this.props.branchId,
+      companyId: this.props.companyId,
       status: "POSTED",
       lines: reversalLines,
       createdBy: input.reversedBy ?? null,
@@ -170,6 +164,7 @@ export class JournalEntry {
   get sourceType(): string { return this.props.sourceType; }
   get sourceId(): string | null { return this.props.sourceId; }
   get branchId(): string | null { return this.props.branchId; }
+  get companyId(): string | null { return this.props.companyId; }
   get status(): JournalEntryStatus { return this.props.status; }
   get lines(): readonly JournalEntryLine[] { return this.props.lines; }
   get createdBy(): string | null { return this.props.createdBy; }

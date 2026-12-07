@@ -112,3 +112,15 @@ export class AccountingNotConfiguredError extends DomainError {
     super(`دليل الحسابات غير مكتمل - الحسابات الناقصة (${missingCodes.join(", ")}) مطلوبة لعملية (${flow}). لازم المحاسب يضيفها قبل ما العملية دي تتسجّل`);
   }
 }
+
+export class InvalidPostingAccountError extends DomainError {
+  constructor(reason: string) {
+    super(`حساب الترحيل مش مناسب: ${reason}`);
+  }
+}
+
+export class CompanyMismatchError extends DomainError {
+  constructor() {
+    super("الفرع ده تابع لشركة تانية غير الشركة المختارة");
+  }
+}

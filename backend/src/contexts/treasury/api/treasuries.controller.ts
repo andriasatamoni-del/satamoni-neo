@@ -14,6 +14,7 @@ import { TreasuryDomainErrorFilter } from "./filters/domain-error.filter";
 import type { JournalEntry } from "../../accounting/domain/journal-entry.aggregate";
 import type { Treasury } from "../domain/treasury.aggregate";
 import { PERMISSION } from "../../identity-access/domain/permission";
+import { CompanyScopeService } from "../../companies/application/company-scope.service";
 import { ListQueryDto, listResponse, pageOfRows, pageRequestOf } from "../../../shared/http/list-query.dto";
 
 @Controller("treasuries")
@@ -23,28 +24,39 @@ export class TreasuriesController {
   constructor(
     private readonly registerTreasury: RegisterTreasuryHandler,
     private readonly transferBetweenTreasuries: TransferBetweenTreasuriesHandler,
-    private readonly listTreasuries: ListTreasuriesHandler
+    private readonly listTreasuries: ListTreasuriesHandler,
+    private readonly companyScope: CompanyScopeService
   ) {}
 
   @BranchScoped()
   @Get()
   @RequirePermission(PERMISSION.TREASURIES_VIEW)
-  async list(@Query("branchId") branchId: string | undefined, @Query() query: ListQueryDto, @Req() req: Request & { user: AuthenticatedUser }) {
+  async list(
+    @Query("branchId") branchId: string | undefined,
+    @Query("companyId") companyId: string | undefined,
+    @Query() query: ListQueryDto,
+    @Req() req: Request & { user: AuthenticatedUser }
+  ) {
     const page = pageRequestOf(query);
     const isBranchScoped = branchScopeOf(req.user).kind !== "all";
     const effectiveBranchId = isBranchScoped ? req.user.branchId : (branchId ?? null);
     if (isBranchScoped && !effectiveBranchId) {
       throw new BadRequestException("لازم تحدد الفرع");
     }
-    const rows = await this.listTreasuries.execute(effectiveBranchId ? { branchId: effectiveBranchId } : undefined);
+    const company = await this.companyScope.filterFor(req.user, companyId);
+    const rows = await this.listTreasuries.execute({
+      ...(effectiveBranchId ? { branchId: effectiveBranchId } : {}),
+      ...(company ? { companyId: company } : {}),
+    });
     return listResponse(pageOfRows(rows, page), rows.length, page);
   }
 
   @BranchScoped()
   @Post()
   @RequirePermission(PERMISSION.TREASURIES_MANAGE)
-  async create(@Body() dto: RegisterTreasuryDto) {
-    const treasury = await this.registerTreasury.execute({ name: dto.name, kind: "MAIN", branchId: dto.branchId });
+  async create(@Body() dto: RegisterTreasuryDto, @Req() req: Request & { user: AuthenticatedUser }) {
+    const companyId = dto.branchId ? null : await this.companyScope.requireOne(req.user, dto.companyId);
+    const treasury = await this.registerTreasury.execute({ name: dto.name, kind: "MAIN", branchId: dto.branchId, companyId });
     return toPublicTreasury(treasury);
   }
 
@@ -65,7 +77,7 @@ export class TreasuriesController {
 }
 
 function toPublicTreasury(treasury: Treasury) {
-  return { id: treasury.id, name: treasury.name, kind: treasury.kind, branchId: treasury.branchId, accountId: treasury.accountId };
+  return { id: treasury.id, name: treasury.name, kind: treasury.kind, branchId: treasury.branchId, companyId: treasury.companyId, accountId: treasury.accountId };
 }
 
 function toPublicEntry(entry: JournalEntry) {

@@ -34,6 +34,10 @@ import { PostPaymentAdjustmentJournalEntryHandler } from "./application/commands
 import type { PaymentAdjustmentApprovedEvent } from "../payment-control/domain/events/payment-adjustment-approved.event";
 import { AccountingRepairService } from "./application/services/accounting-repair.service";
 import { AccountingPostingService } from "./application/services/accounting-posting.service";
+import { PostingAccountsService } from "./application/services/posting-accounts.service";
+import { POSTING_ACCOUNT_RESOLVER } from "./domain/ports/posting-account-resolver.port";
+import { PostingAccountResolver } from "./infrastructure/persistence/posting-account.resolver";
+import { CompaniesModule } from "../companies/companies.module";
 import type { PayrollRunCancelledEvent } from "../hr-payroll/domain/events/payroll-run-cancelled.event";
 import { ListAccountsHandler } from "./application/queries/list-accounts.handler";
 import { ListJournalEntriesHandler } from "./application/queries/list-journal-entries.handler";
@@ -56,7 +60,7 @@ import type { ConversionOrderCompletedEvent } from "../production/domain/events/
 import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase-confirmed.event";
 
 @Module({
-  imports: [IdentityAccessModule],
+  imports: [IdentityAccessModule, CompaniesModule],
   controllers: [AccountingController],
   providers: [
     { provide: ACCOUNT_REPOSITORY, useClass: AccountRepository },
@@ -64,6 +68,8 @@ import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase
     { provide: ACCOUNTING_REPORTS_READER, useClass: AccountingReportsReader },
     { provide: ACCOUNTING_PERIOD_REPOSITORY, useClass: AccountingPeriodRepository },
     { provide: FISCAL_YEAR_CLOSING_REPOSITORY, useClass: FiscalYearClosingRepository },
+    { provide: POSTING_ACCOUNT_RESOLVER, useClass: PostingAccountResolver },
+    PostingAccountsService,
     RegisterAccountHandler,
     RegisterJournalEntryHandler,
     PostJournalEntryHandler,
@@ -94,7 +100,7 @@ import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase
     ListPeriodsHandler,
     ListFiscalYearClosingsHandler,
   ],
-  exports: [ACCOUNT_REPOSITORY, JOURNAL_ENTRY_REPOSITORY, RegisterJournalEntryHandler, ReverseJournalEntryHandler, AccountingPostingService],
+  exports: [ACCOUNT_REPOSITORY, JOURNAL_ENTRY_REPOSITORY, RegisterJournalEntryHandler, ReverseJournalEntryHandler, AccountingPostingService, CompaniesModule],
 })
 export class AccountingModule implements OnModuleInit {
   constructor(

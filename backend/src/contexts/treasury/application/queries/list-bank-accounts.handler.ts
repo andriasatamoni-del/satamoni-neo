@@ -10,6 +10,7 @@ export interface BankAccountWithBalance {
   bankId: string;
   bankName: string;
   treasuryId: string;
+  companyId: string | null;
   accountCode: string;
   accountNumber: string | null;
   iban: string | null;
@@ -29,7 +30,7 @@ export class ListBankAccountsHandler {
     @Inject(ACCOUNT_REPOSITORY) private readonly accounts: AccountRepositoryPort
   ) {}
 
-  async execute(): Promise<BankAccountWithBalance[]> {
+  async execute(filter?: { companyId?: string }): Promise<BankAccountWithBalance[]> {
     const bankAccounts = await this.bankAccounts.list();
     const banks = await this.banks.list();
     const bankNameById = new Map(banks.map((b) => [b.id, b.name]));
@@ -38,11 +39,12 @@ export class ListBankAccountsHandler {
     for (const ba of bankAccounts) {
       const treasury = await this.treasuries.findById(ba.treasuryId);
       if (!treasury) continue;
+      if (filter?.companyId && treasury.companyId !== filter.companyId) continue;
       const account = await this.accounts.findById(treasury.accountId);
       const balances = await this.balanceReader.getBalances([treasury.accountId]);
       result.push({
         id: ba.id, bankId: ba.bankId, bankName: bankNameById.get(ba.bankId) ?? "",
-        treasuryId: ba.treasuryId, accountCode: account?.code ?? "",
+        treasuryId: ba.treasuryId, companyId: treasury.companyId, accountCode: account?.code ?? "",
         accountNumber: ba.accountNumber, iban: ba.iban, bankBranchName: ba.bankBranchName,
         notes: ba.notes, isActive: ba.isActive, balance: balances.get(treasury.accountId) ?? 0,
       });

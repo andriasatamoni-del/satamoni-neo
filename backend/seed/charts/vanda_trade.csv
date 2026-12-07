@@ -1,0 +1,125 @@
+code,name_ar,name_en,nature,type,active
+1,الأصول,Assets,مدين,تجميعي,yes
+1.1,الأصول المتداولة,Current Assets,مدين,تجميعي,yes
+1.1.1,الخزائن,Cash on Hand,مدين,تجميعي,yes
+1.1.1.1,الخزينة الرئيسية للمخزن,Main Warehouse Cash,مدين,تفصيلي,yes
+1.1.1.2,الخزينة الفرعية,Petty Cash,مدين,تفصيلي,yes
+1.1.2,البنوك,Cash at Banks,مدين,تجميعي,yes
+1.1.2.1,بنك QNB - حساب جاري,QNB - Current Account,مدين,تفصيلي,yes
+1.1.2.2,بنك CIB - حساب جاري,CIB - Current Account,مدين,تفصيلي,yes
+1.1.2.3,بنك مصر - حساب جاري,Banque Misr - Current Account,مدين,تفصيلي,yes
+1.1.3,المحافظ الإلكترونية وتحصيلات البطاقات,E-Wallets and Card Collections,مدين,تجميعي,yes
+1.1.3.1,محافظ إلكترونية,E-Wallets,مدين,تفصيلي,yes
+1.1.3.2,مبالغ بطاقات الدفع تحت التحصيل,Card Payments in Transit,مدين,تفصيلي,yes
+1.1.4,العملاء,Customers,مدين,تجميعي,yes
+1.1.4.1,فروع ستاموني (أطراف ذات علاقة),Satamoni Branches (Related Parties),مدين,تجميعي,yes
+1.1.4.1.01,فرع محرم بك,Moharam Bek Branch,مدين,تفصيلي,yes
+1.1.4.1.02,فرع الإبراهيمية,Ibrahimia Branch,مدين,تفصيلي,yes
+1.1.4.1.03,فرع العصافرة,Asafra Branch,مدين,تفصيلي,yes
+1.1.4.1.04,فرع محمد نجيب (مغلق),Mohamed Naguib Branch (Closed),مدين,تفصيلي,yes
+1.1.4.2,العملاء الخارجيون,External Customers,مدين,تجميعي,yes
+1.1.4.2.01,عملاء جملة - سوبر ماركت ومحلات,Wholesale - Supermarkets and Shops,مدين,تفصيلي,yes
+1.1.4.2.02,عملاء جملة - مطاعم وكافيهات,Wholesale - Restaurants and Cafes,مدين,تفصيلي,yes
+1.1.4.2.03,عملاء متنوعون (نقدي),Miscellaneous Cash Customers,مدين,تفصيلي,yes
+1.1.4.3,العاملون (مشتريات بالآجل),Employees (Credit Purchases),مدين,تفصيلي,yes
+1.1.5,أوراق القبض,Notes Receivable,مدين,تفصيلي,yes
+1.1.6,المخزون,Inventories,مدين,تجميعي,yes
+1.1.6.1,مخزون الخامات الغذائية,Food Raw Materials,مدين,تفصيلي,yes
+1.1.6.2,مخزون مواد التعبئة والتغليف,Packaging Materials,مدين,تفصيلي,yes
+1.1.6.3,مخزون مستلزمات التشغيل والمنظفات,Operating Supplies,مدين,تفصيلي,yes
+1.1.6.4,إنتاج تحت التشغيل,Work in Process,مدين,تفصيلي,yes
+1.1.6.5,منتجات تامة الصنع (المطبخ المركزي),Finished Goods - Central Kitchen,مدين,تفصيلي,yes
+1.1.6.6,بضاعة بالطريق,Goods in Transit,مدين,تفصيلي,yes
+1.1.7,سلف وعهد العاملين,Employee Advances and Custodies,مدين,تجميعي,yes
+1.1.7.1,سلف العاملين,Employee Advances,مدين,تفصيلي,yes
+1.1.7.2,عهدة نقدية - مسؤولو المخزن,Cash Custody - Warehouse Staff,مدين,تفصيلي,yes
+1.1.7.3,عهدة نقدية - أخرى,Cash Custody - Other,مدين,تفصيلي,yes
+1.1.8,مصروفات مدفوعة مقدما وتأمينات,Prepayments and Deposits,مدين,تجميعي,yes
+1.1.8.1,إيجارات مدفوعة مقدما,Prepaid Rent,مدين,تفصيلي,yes
+1.1.8.2,تأمينات لدى الغير,Deposits with Others,مدين,تفصيلي,yes
+1.1.9,أرصدة مدينة أخرى,Other Receivables,مدين,تفصيلي,yes
+1.2,الأصول الثابتة,Fixed Assets,مدين,تجميعي,yes
+1.2.1,معدات التبريد والتخزين,Cold Storage Equipment,مدين,تفصيلي,yes
+1.2.2,معدات التصنيع والمطبخ المركزي,Manufacturing Equipment,مدين,تفصيلي,yes
+1.2.3,سيارات ووسائل النقل,Vehicles,مدين,تفصيلي,yes
+1.2.4,أجهزة حاسب وكاميرات وأنظمة,Computers and Systems,مدين,تفصيلي,yes
+1.2.5,أثاث وتجهيزات المخزن,Furniture and Fittings,مدين,تفصيلي,yes
+1.2.9,مجمع إهلاك الأصول الثابتة,Accumulated Depreciation,دائن,تفصيلي,yes
+2,الخصوم,Liabilities,دائن,تجميعي,yes
+2.1,الخصوم المتداولة,Current Liabilities,دائن,تجميعي,yes
+2.1.1,الموردون,Suppliers,دائن,تجميعي,yes
+2.1.1.1,موردو الخامات الغذائية,Food Suppliers,دائن,تفصيلي,yes
+2.1.1.2,موردو مواد التعبئة,Packaging Suppliers,دائن,تفصيلي,yes
+2.1.1.3,موردو خدمات ومستلزمات,Service and Supplies Vendors,دائن,تفصيلي,yes
+2.1.2,أوراق الدفع,Notes Payable,دائن,تفصيلي,yes
+2.1.3,رواتب وأجور مستحقة,Accrued Salaries,دائن,تفصيلي,yes
+2.1.4,مصروفات مستحقة,Accrued Expenses,دائن,تفصيلي,yes
+2.1.5,التأمينات الاجتماعية المستحقة,Social Insurance Payable,دائن,تفصيلي,yes
+2.1.6,دفعات مقدمة من العملاء,Customer Advances,دائن,تفصيلي,yes
+2.1.7,أرصدة دائنة أخرى,Other Payables,دائن,تفصيلي,yes
+2.2,الخصوم غير المتداولة,Non-current Liabilities,دائن,تجميعي,yes
+2.2.1,قروض طويلة الأجل,Long-term Loans,دائن,تفصيلي,yes
+3,حقوق الملكية,Equity,دائن,تجميعي,yes
+3.1,رأس المال,Capital,دائن,تفصيلي,yes
+3.2,جاري المالك,Owner's Current Account,دائن,تفصيلي,yes
+3.3,الأرباح (الخسائر) المرحلة,Retained Earnings,دائن,تفصيلي,yes
+3.4,أرباح (خسائر) العام,Current Year Result,دائن,تفصيلي,yes
+3.5,أرصدة افتتاحية,Opening Balance Equity,دائن,تفصيلي,yes
+4,الإيرادات,Revenue,دائن,تجميعي,yes
+4.1,مبيعات للفروع (أطراف ذات علاقة),Sales to Branches (Related Parties),دائن,تجميعي,yes
+4.1.1,مبيعات فرع محرم بك,Sales - Moharam Bek,دائن,تفصيلي,yes
+4.1.2,مبيعات فرع الإبراهيمية,Sales - Ibrahimia,دائن,تفصيلي,yes
+4.1.3,مبيعات فرع العصافرة,Sales - Asafra,دائن,تفصيلي,yes
+4.2,مبيعات جملة للعملاء الخارجيين,Wholesale Sales - External,دائن,تفصيلي,yes
+4.3,خصومات ومردودات المبيعات,Sales Discounts and Returns,مدين,تجميعي,yes
+4.3.1,خصومات المبيعات,Sales Discounts,مدين,تفصيلي,yes
+4.3.2,مردودات المبيعات,Sales Returns,مدين,تفصيلي,yes
+4.4,إيرادات أخرى,Other Income,دائن,تجميعي,yes
+4.4.1,خصم مكتسب,Purchase Discounts Earned,دائن,تفصيلي,yes
+4.4.2,زيادة الجرد والصناديق,Stock and Cash Overages,دائن,تفصيلي,yes
+4.4.3,إيرادات متنوعة,Miscellaneous Income,دائن,تفصيلي,yes
+5,تكلفة المبيعات,Cost of Sales,مدين,تجميعي,yes
+5.1,تكلفة الخامات المباعة والمستهلكة,Cost of Food Materials,مدين,تفصيلي,yes
+5.2,تكلفة مواد التعبئة المباعة,Cost of Packaging,مدين,تفصيلي,yes
+5.3,تكاليف التصنيع (المطبخ المركزي),Manufacturing Costs,مدين,تجميعي,yes
+5.3.1,عمالة التصنيع المباشرة,Direct Manufacturing Labor,مدين,تفصيلي,yes
+5.3.2,مرافق ومستلزمات التصنيع,Manufacturing Utilities and Supplies,مدين,تفصيلي,yes
+5.4,هالك وتالف المخزون,Inventory Wastage,مدين,تفصيلي,yes
+5.5,فروق تسوية المخزون والتصنيع,Inventory and Manufacturing Adjustments,مدين,تفصيلي,yes
+6,المصروفات التشغيلية,Operating Expenses,مدين,تجميعي,yes
+6.1,مصروفات التوزيع والنقل,Distribution Expenses,مدين,تجميعي,yes
+6.1.1,مصروف النقل والتوصيل,Transportation,مدين,تفصيلي,yes
+6.1.2,وقود وصيانة السيارات,Vehicle Fuel and Maintenance,مدين,تفصيلي,yes
+6.2,تكلفة العمالة,Labor Cost,مدين,تجميعي,yes
+6.2.1,الأجور والمرتبات,Salaries and Wages,مدين,تفصيلي,yes
+6.2.2,أجور العمالة الخارجية,External Labor,مدين,تفصيلي,yes
+6.2.3,الحوافز والمكافآت,Incentives and Bonuses,مدين,تفصيلي,yes
+6.2.4,العيديات ومزايا المناسبات,Seasonal Benefits,مدين,تفصيلي,yes
+6.2.5,الإكراميات,Tips,مدين,تفصيلي,yes
+6.2.6,حصة المنشأة في التأمينات الاجتماعية,Employer Social Insurance,مدين,تفصيلي,yes
+6.2.7,جزاءات العاملين,Employee Penalties,دائن,تفصيلي,yes
+6.3,الإشغال والمرافق,Occupancy and Utilities,مدين,تجميعي,yes
+6.3.1,الإيجارات,Rent,مدين,تفصيلي,yes
+6.3.2,الكهرباء,Electricity,مدين,تفصيلي,yes
+6.3.3,المياه,Water,مدين,تفصيلي,yes
+6.3.4,الغاز,Gas,مدين,تفصيلي,yes
+6.3.5,الاتصالات والإنترنت,Telecom and Internet,مدين,تفصيلي,yes
+6.4,الصيانة والتشغيل,Maintenance and Operations,مدين,تجميعي,yes
+6.4.1,الإصلاح والصيانة,Repairs and Maintenance,مدين,تفصيلي,yes
+6.4.2,مواد النظافة,Cleaning Supplies,مدين,تفصيلي,yes
+6.4.3,مستلزمات التشغيل,Operating Supplies,مدين,تفصيلي,yes
+6.4.4,مكافحة الآفات,Pest Control,مدين,تفصيلي,yes
+6.4.5,أدوات مكتبية ومطبوعات,Stationery,مدين,تفصيلي,yes
+6.4.6,الضيافة,Hospitality,مدين,تفصيلي,yes
+6.5,الأتعاب والرسوم,Fees,مدين,تجميعي,yes
+6.5.1,الرسوم الحكومية والتراخيص,Government Fees,مدين,تفصيلي,yes
+6.5.2,أتعاب المحاسب القانوني والضرائب,Accounting and Tax Fees,مدين,تفصيلي,yes
+6.6,العمولات البنكية,Bank Charges,مدين,تجميعي,yes
+6.6.1,عمولة بطاقات الدفع,Card Commissions,مدين,تفصيلي,yes
+6.6.2,عمولة التحويلات,Transfer Fees,مدين,تفصيلي,yes
+6.7,التسويق,Marketing,مدين,تفصيلي,yes
+6.8,مصروف إهلاك الأصول الثابتة,Depreciation Expense,مدين,تفصيلي,yes
+6.9,فروق الخزينة,Cash Differences,مدين,تجميعي,yes
+6.9.1,عجز وزيادة الخزائن,Cash Shortage/Overage,مدين,تفصيلي,yes
+6.9.2,أخطاء التقفيل,Closing Errors,مدين,تفصيلي,yes
+6.10,مصروفات متنوعة,Miscellaneous Expenses,مدين,تفصيلي,yes

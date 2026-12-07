@@ -9,7 +9,7 @@ import {
 export class GetTrialBalanceHandler {
   constructor(@Inject(ACCOUNTING_REPORTS_READER) private readonly reports: AccountingReportsReaderPort) {}
 
-  execute(asOf: Date, branchId?: string | null): Promise<TrialBalanceResult> {
-    return this.reports.trialBalance(asOf, branchId);
+  execute(asOf: Date, branchId?: string | null, companyId?: string | null): Promise<TrialBalanceResult> {
+    return this.reports.trialBalance(asOf, branchId, companyId);
   }
 }

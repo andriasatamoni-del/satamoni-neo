@@ -4,8 +4,8 @@ export interface SupplierRepositoryPort {
   save(supplier: Supplier): Promise<void>;
   findById(id: string): Promise<Supplier | null>;
   findByLegacySupplierId(legacyId: number): Promise<Supplier | null>;
-  existsByName(name: string): Promise<boolean>;
-  list(): Promise<Supplier[]>;
+  existsByName(companyId: string, name: string): Promise<boolean>;
+  list(companyId?: string | null): Promise<Supplier[]>;
 }
 
 export const SUPPLIER_REPOSITORY = Symbol("SUPPLIER_REPOSITORY");

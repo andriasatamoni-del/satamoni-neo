@@ -3,29 +3,26 @@ import { Expense } from "../../domain/expense.aggregate";
 import { EXPENSE_REPOSITORY, type ExpenseRepositoryPort } from "../../domain/ports/expense-repository.port";
 import { EXPENSE_CATEGORY_REPOSITORY, type ExpenseCategoryRepositoryPort } from "../../domain/ports/expense-category-repository.port";
 import { ExpenseNotFoundError, ExpenseCategoryNotFoundError } from "../../domain/errors";
+import { AccountingPostingService } from "../../../accounting/application/services/accounting-posting.service";
+import { POSTING_ROLE } from "../../../accounting/domain/posting-role";
 import { RegisterJournalEntryHandler } from "../../../accounting/application/commands/register-journal-entry.handler";
 import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../../accounting/domain/ports/account-repository.port";
 import { AccountNotFoundError } from "../../../accounting/domain/errors";
 
-const DEFAULT_EXPENSE_ACCOUNT_CODE = "6900";
-const ACCOUNTS_PAYABLE_ACCOUNT_CODE = "2100";
-const CASH_ACCOUNT_CODE = "1100";
 
 export interface ReviewExpenseCommand {
   expenseId: string;
   reviewedBy: string | null;
 }
 
-// مراجعة مصروف SUBMITTED - اعتماد + ترحيل في خطوة واحدة (نفس مسار /review بالريبو القديم، راجع تعليق
-// expense.aggregate.ts للفلسفة). حساب المدين: حساب البند المرتبط لو موجود، وإلا 6900 الافتراضي. حساب
-// الدائن: مورد (2100) لو مصروف على ذمة مورد، وإلا كاش الفرع (1100)
 @Injectable()
 export class ReviewExpenseHandler {
   constructor(
     @Inject(EXPENSE_REPOSITORY) private readonly expenses: ExpenseRepositoryPort,
     @Inject(EXPENSE_CATEGORY_REPOSITORY) private readonly categories: ExpenseCategoryRepositoryPort,
     @Inject(ACCOUNT_REPOSITORY) private readonly accounts: AccountRepositoryPort,
-    private readonly registerJournalEntry: RegisterJournalEntryHandler
+    private readonly registerJournalEntry: RegisterJournalEntryHandler,
+    private readonly posting: AccountingPostingService
   ) {}
 
   async execute(command: ReviewExpenseCommand): Promise<Expense> {
@@ -37,10 +34,10 @@ export class ReviewExpenseHandler {
 
     const debitAccount = category.accountId
       ? await this.accounts.findById(category.accountId)
-      : await this.accounts.findByCode(DEFAULT_EXPENSE_ACCOUNT_CODE);
+      : await this.posting.resolveAccount(POSTING_ROLE.OTHER_OPERATING_EXPENSE, { branchId: expense.branchId });
     const creditAccount = expense.supplierId
-      ? await this.accounts.findByCode(ACCOUNTS_PAYABLE_ACCOUNT_CODE)
-      : await this.accounts.findByCode(CASH_ACCOUNT_CODE);
+      ? await this.posting.resolveAccount(POSTING_ROLE.SUPPLIER_PAYABLE, { branchId: expense.branchId })
+      : await this.posting.resolveAccount(POSTING_ROLE.CASH, { branchId: expense.branchId });
     if (!debitAccount || !creditAccount) throw new AccountNotFoundError();
 
     const entry = await this.registerJournalEntry.execute({

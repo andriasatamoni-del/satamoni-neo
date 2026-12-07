@@ -6,32 +6,28 @@ import type { JournalEntryListFilter, JournalEntryRepositoryPort } from "../../d
 import type { PageRequest } from "../../../../shared/http/list-query.dto";
 import { dateRangeCondition, groupBy, inListChunks, orderByOf, paginate, searchCondition, totalOf } from "../../../../shared/database/pagination";
 import { AccountingPeriodClosedError } from "../../domain/errors";
+import { COMPANY_DIRECTORY, type CompanyDirectoryPort } from "../../../companies/domain/ports/company-directory.port";
 import { accountingPeriods, journalEntries, journalEntryLines } from "./accounting.tables";
 
 @Injectable()
 export class JournalEntryRepository implements JournalEntryRepositoryPort {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(COMPANY_DIRECTORY) private readonly companies: CompanyDirectoryPort
+  ) {}
 
-  // القيود append-only بمجرد ما تتسجّل (POSTED) - مفيش onConflict/update هنا عمدًا، أي محاولة تعديل
-  // حقيقية هتترفض من الـDB trigger نفسه (block_posted_journal_entry_line_changes) - نفس فلسفة الريبو
-  // القديم بالظبط، الحماية مش بس "التطبيق مبيحاولش يعدّل"
   async save(entry: JournalEntry): Promise<void> {
     await this.db.transaction(async (tx) => {
       let entryNumber = entry.entryNumber;
       if (!entryNumber) {
-        // nextval() has no builder method: select it as a fragment from a one-row VALUES list
         const [row] = await tx
           .select({ nextval: sql<string>`nextval('journal_entry_number_seq')` })
           .from(sql`(VALUES (1)) AS seq`);
         entryNumber = `JE-${String(row.nextval).padStart(6, "0")}`;
         entry.assignEntryNumber(entryNumber);
       }
+      const companyId = await this.companyOf(entry);
 
-      // بيتسجّل الصف الأصلي بحالة DRAFT مؤقتًا (بغض النظر عن حالة entry الفعلية) عشان الـtrigger اللي
-      // بيمنع تعديل سطور قيد POSTED (block_posted_journal_entry_line_changes) يسمح بإدخال السطور وقت
-      // الإنشاء نفسه - لو اتسجّل بحالته النهائية من الأول، الـtrigger هيرفض حتى أول إدخال للسطور. الحالة
-      // بتتحدّث لحالتها الحقيقية (POSTED غالبًا) بعد ما كل السطور تتسجّل، فبعد كده أي محاولة تعديل فعلية
-      // هترفض زي ما المفروض بالظبط.
       await tx.insert(journalEntries).values({
         id: entry.id,
         entry_number: entryNumber,
@@ -40,6 +36,7 @@ export class JournalEntryRepository implements JournalEntryRepositoryPort {
         source_type: entry.sourceType,
         source_id: entry.sourceId,
         branch_id: entry.branchId,
+        company_id: companyId,
         status: "DRAFT",
         created_by: entry.createdBy,
         posted_by: null,
@@ -64,8 +61,6 @@ export class JournalEntryRepository implements JournalEntryRepositoryPort {
       }
 
       if (entry.status !== "DRAFT") {
-        // تحقق تطبيقي (رسالة خطأ واضحة) قبل ما نوصل لتريجر القاعدة (trg_prevent_posting_to_closed_period
-        // في migration 035) اللي هو الدفاع الحقيقي - نفس فلسفة اتزان القيد (تحقق في الدومين + تريجر مزدوج)
         await this.assertPeriodOpen(tx, entry.entryDate);
 
         await tx
@@ -76,9 +71,14 @@ export class JournalEntryRepository implements JournalEntryRepositoryPort {
     });
   }
 
-  // ترحيل قيد يدوي DRAFT -> POSTED - status/posted_by/posted_at بس، مش أي حاجة في سطوره (نفس نمط
-  // markReversed تمامًا). الـtrigger trg_prevent_posting_to_closed_period (migration 035) هو الدفاع
-  // الحقيقي التاني - هنا دفاع تطبيقي أول برسالة خطأ واضحة، نفس فلسفة save() بالظبط
+  private async companyOf(entry: JournalEntry): Promise<string> {
+    if (entry.companyId) return entry.companyId;
+    const fromBranch = entry.branchId ? await this.companies.companyIdOfBranch(entry.branchId) : null;
+    const companyId = fromBranch ?? (await this.companies.defaultCompanyId());
+    entry.assignCompany(companyId);
+    return companyId;
+  }
+
   async postEntry(entryId: string, postedAt: Date, postedBy: string | null): Promise<void> {
     await this.db.transaction(async (tx) => {
       const [row] = await tx.select({ entry_date: journalEntries.entry_date }).from(journalEntries).where(eq(journalEntries.id, entryId)).limit(1);
@@ -92,9 +92,6 @@ export class JournalEntryRepository implements JournalEntryRepositoryPort {
     });
   }
 
-  // بيتنفّذ لما قيد POSTED يترجع منه قيد عكسي (reverse()) - التحديث الوحيد المسموح بيه على journal_
-  // entries نفسه (مش journal_entry_lines) هو status/reversed_at، مسموح بيه صراحة (مش القيد اللي بيتغيّر
-  // جوهريًا، مجرد علامة "اترجع منه قيد تاني")
   async markReversed(entryId: string, reversedAt: Date): Promise<void> {
     await this.db.update(journalEntries).set({ status: "REVERSED", reversed_at: reversedAt }).where(eq(journalEntries.id, entryId));
   }
@@ -122,6 +119,7 @@ export class JournalEntryRepository implements JournalEntryRepositoryPort {
   async search(filter: JournalEntryListFilter, page?: PageRequest): Promise<{ entries: JournalEntry[]; total: number }> {
     const where = and(
       filter.branchId ? eq(journalEntries.branch_id, filter.branchId) : undefined,
+      filter.companyId ? eq(journalEntries.company_id, filter.companyId) : undefined,
       filter.sourceType ? eq(journalEntries.source_type, filter.sourceType) : undefined,
       filter.status ? eq(journalEntries.status, filter.status) : undefined,
       dateRangeCondition(journalEntries.entry_date, filter.from, filter.to),
@@ -145,7 +143,6 @@ export class JournalEntryRepository implements JournalEntryRepositoryPort {
     return { entries: await this.withLines(rows), total };
   }
 
-  // NEO-6: the lines of many entries in one query per 1000 entries instead of one per entry
   private async withLines(rows: (typeof journalEntries.$inferSelect)[]): Promise<JournalEntry[]> {
     const lines: (typeof journalEntryLines.$inferSelect)[] = [];
     for (const ids of inListChunks(rows.map((r) => r.id))) {
@@ -189,6 +186,7 @@ export class JournalEntryRepository implements JournalEntryRepositoryPort {
       sourceType: row.source_type,
       sourceId: row.source_id,
       branchId: row.branch_id,
+      companyId: row.company_id,
       status: row.status as JournalEntryStatus,
       lines: lineRows.map((l) => ({
         id: l.id,

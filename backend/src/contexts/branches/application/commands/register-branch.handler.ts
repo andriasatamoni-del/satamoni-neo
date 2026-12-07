@@ -13,6 +13,7 @@ export interface RegisterBranchCommand {
   lng?: number | null;
   isCentralKitchen?: boolean;
   supportsDineIn?: boolean;
+  companyId?: string | null;
 }
 
 @Injectable()

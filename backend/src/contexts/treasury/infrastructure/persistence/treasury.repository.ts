@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { asc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { DATABASE, type Database } from "../../../../shared/database/database.token";
 import { Treasury, type TreasuryKind } from "../../domain/treasury.aggregate";
 import type { TreasuryRepositoryPort } from "../../domain/ports/treasury-repository.port";
@@ -19,6 +19,7 @@ export class TreasuryRepository implements TreasuryRepositoryPort {
         branch_id: treasury.branchId,
         account_id: treasury.accountId,
         created_at: treasury.createdAt,
+        ...(treasury.companyId ? { company_id: treasury.companyId } : {}),
       })
       .onConflictDoNothing({ target: treasuries.id });
   }
@@ -28,13 +29,17 @@ export class TreasuryRepository implements TreasuryRepositoryPort {
     return row ? this.toDomain(row) : null;
   }
 
-  async list(filter?: { branchId?: string }): Promise<Treasury[]> {
+  async list(filter?: { branchId?: string; companyId?: string }): Promise<Treasury[]> {
     const rows = await this.db
       .select()
       .from(treasuries)
-      .where(filter?.branchId ? or(eq(treasuries.branch_id, filter.branchId), isNull(treasuries.branch_id)) : undefined)
+      .where(
+        and(
+          filter?.branchId ? or(eq(treasuries.branch_id, filter.branchId), isNull(treasuries.branch_id)) : undefined,
+          filter?.companyId ? eq(treasuries.company_id, filter.companyId) : undefined
+        )
+      )
       .orderBy(asc(treasuries.name));
-    // خزينة رئيسية الأول ثم البنوك - نفس ترتيب الريبو القديم بالظبط
     rows.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "MAIN" ? -1 : 1));
     return rows.map((r) => this.toDomain(r));
   }
@@ -46,6 +51,7 @@ export class TreasuryRepository implements TreasuryRepositoryPort {
       branchId: row.branch_id,
       accountId: row.account_id,
       createdAt: row.created_at,
+      companyId: row.company_id,
     });
   }
 }
