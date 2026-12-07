@@ -183,20 +183,6 @@
       "when": 1795350256314,
       "tag": "0025_shift_shortage_resolution",
       "breakpoints": true
-    },
-    {
-      "idx": 26,
-      "version": "7",
-      "when": 1796084433129,
-      "tag": "0026_multi_company",
-      "breakpoints": true
-    },
-    {
-      "idx": 27,
-      "version": "7",
-      "when": 1796084438075,
-      "tag": "0027_multi_company_backfill",
-      "breakpoints": true
     }
   ]
 }
