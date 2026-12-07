@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID } from "class-validator";
+import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import { ACCOUNT_TYPES } from "../../domain/account.aggregate";
 
 export class RegisterAccountDto {
@@ -15,4 +15,11 @@ export class RegisterAccountDto {
   @IsOptional() @IsUUID() branchId?: string;
   @IsOptional() @IsBoolean() isSystemAccount?: boolean;
   @IsOptional() @IsUUID() companyId?: string;
+  @IsOptional() @IsString() @MaxLength(200) nameEn?: string;
+  @IsOptional() @IsBoolean() isPostable?: boolean;
+  @IsOptional() @IsIn(["DEBIT", "CREDIT"]) normalBalance?: "DEBIT" | "CREDIT";
+  @IsOptional() @IsString() @MaxLength(1000) description?: string;
+  @IsOptional() @IsString() @MaxLength(500) increasesWhen?: string;
+  @IsOptional() @IsString() @MaxLength(500) decreasesWhen?: string;
+  @IsOptional() @IsString() @MaxLength(1000) example?: string;
 }

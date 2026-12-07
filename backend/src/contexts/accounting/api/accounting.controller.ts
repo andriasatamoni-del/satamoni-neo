@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import { RegisterAccountHandler } from "../application/commands/register-account.handler";
 import { RegisterJournalEntryHandler } from "../application/commands/register-journal-entry.handler";
@@ -11,6 +11,9 @@ import { ListJournalEntriesHandler } from "../application/queries/list-journal-e
 import { GetTrialBalanceHandler } from "../application/queries/get-trial-balance.handler";
 import { GetGeneralLedgerHandler } from "../application/queries/get-general-ledger.handler";
 import { GetIncomeStatementHandler } from "../application/queries/get-income-statement.handler";
+import { GetBalanceSheetHandler } from "../application/queries/get-balance-sheet.handler";
+import { UpdateAccountHandler } from "../application/commands/update-account.handler";
+import { UpdateAccountDto } from "./dto/update-account.dto";
 import { ListPeriodsHandler } from "../application/queries/list-periods.handler";
 import { ListFiscalYearClosingsHandler } from "../application/queries/list-fiscal-year-closings.handler";
 import { AccountingRepairService } from "../application/services/accounting-repair.service";
@@ -68,7 +71,9 @@ export class AccountingController {
     private readonly listFiscalYearClosings: ListFiscalYearClosingsHandler,
     private readonly repairService: AccountingRepairService,
     private readonly companyScope: CompanyScopeService,
-    private readonly postingAccounts: PostingAccountsService
+    private readonly postingAccounts: PostingAccountsService,
+    private readonly updateAccount: UpdateAccountHandler,
+    private readonly getBalanceSheet: GetBalanceSheetHandler
   ) {}
 
   @Get("accounts")
@@ -84,6 +89,14 @@ export class AccountingController {
   async createAccount(@Body() dto: RegisterAccountDto, @Req() req: AuthedRequest) {
     const companyId = await this.companyScope.requireOne(req.user, dto.companyId);
     return toPublicAccount(await this.registerAccount.execute({ ...dto, companyId }));
+  }
+
+  @Patch("accounts/:id")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async editAccount(@Param("id") id: string, @Body() dto: UpdateAccountDto, @Req() req: AuthedRequest) {
+    const account = await this.updateAccount.load(id);
+    await this.companyScope.assertCanAccess(req.user, account.companyId ?? "");
+    return toPublicAccount(await this.updateAccount.execute({ ...dto, accountId: id }, account));
   }
 
   @Get("journal-entries")
@@ -169,6 +182,14 @@ export class AccountingController {
     const range = resolveReportRange(from, to, DEFAULT_INCOME_STATEMENT_RANGE_DAYS);
     const company = await this.companyScope.filterFor(req.user, companyId);
     return this.getIncomeStatement.execute(range.fromTs, range.toTs, branchId ?? null, company);
+  }
+
+  @Get("reports/balance-sheet")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async balanceSheet(@Query("asOf") asOf: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    return this.getBalanceSheet.execute(asOf ? utcMidnight(asOf) : businessDate(), company);
   }
 
   @Get("periods")
@@ -298,6 +319,10 @@ function toPublicAccount(account: Account) {
     parentAccountId: account.parentAccountId,
     companyId: account.companyId,
     isActive: account.isActive,
+    description: account.description,
+    increasesWhen: account.increasesWhen,
+    decreasesWhen: account.decreasesWhen,
+    example: account.example,
   };
 }
 

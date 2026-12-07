@@ -122,3 +122,15 @@ export class CompanyMismatchError extends DomainError {
     super("الفرع ده تابع لشركة تانية غير الشركة المختارة");
   }
 }
+
+export class AccountNameRequiredError extends DomainError {
+  constructor() {
+    super("اسم الحساب مطلوب");
+  }
+}
+
+export class InvalidParentAccountError extends DomainError {
+  constructor(reason: string) {
+    super(reason);
+  }
+}

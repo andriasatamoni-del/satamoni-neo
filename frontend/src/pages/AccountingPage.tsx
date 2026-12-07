@@ -16,8 +16,9 @@ import { usePaginatedQuery } from "../shared/api/usePaginatedQuery";
 import { useCompany, withCompany } from "../shared/company/CompanyContext";
 import { PostingAccountsPanel } from "./accounting/PostingAccountsPanel";
 import { CompanySettingsPanel } from "./accounting/CompanySettingsPanel";
+import { ChartOfAccountsTree, type ChartAccount } from "./accounting/ChartOfAccountsTree";
 
-interface Account { id: string; code: string; name: string; accountType: string; isActive: boolean; isPostable?: boolean; companyId?: string; }
+type Account = ChartAccount;
 interface JournalEntryLine { accountId: string; debit: number; credit: number; description: string | null; }
 interface JournalEntry {
   id: string; entryNumber: string | null; entryDate: string; description: string | null;
@@ -29,10 +30,6 @@ interface FiscalYearClosing { id: string; year: number; netIncome: number; close
 
 const MONTH_LABELS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 
-const ACCOUNT_TYPES = ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "COGS", "EXPENSE"];
-const ACCOUNT_TYPE_LABELS: Record<string, string> = {
-  ASSET: "أصول", LIABILITY: "التزامات", EQUITY: "حقوق ملكية", REVENUE: "إيرادات", COGS: "تكلفة المبيعات", EXPENSE: "مصروفات",
-};
 
 type LineInput = { accountId: string; debit: string; credit: string };
 
@@ -49,18 +46,6 @@ export function AccountingPage() {
   const accountsQuery = useQuery({ queryKey: ["accounting", "accounts", companyId], queryFn: () => apiRequest<Account[]>(withCompany("/accounting/accounts", companyId)) });
   const entriesList = useListState(["q", "status", "sourceType", "from", "to"] as const, { prefix: "je." });
   const entriesQuery = usePaginatedQuery<JournalEntry>(["accounting", "journal-entries"], "/accounting/journal-entries", { ...entriesList.params, companyId });
-
-  const [accountForm, setAccountForm] = useState({ code: "", name: "", accountType: "ASSET" });
-  const [accountError, setAccountError] = useState<string | null>(null);
-  const createAccount = useMutation({
-    mutationFn: () => apiRequest("/accounting/accounts", { method: "POST", body: { ...accountForm, companyId: companyId ?? undefined } }),
-    onSuccess: () => {
-      setAccountForm({ code: "", name: "", accountType: "ASSET" });
-      setAccountError(null);
-      queryClient.invalidateQueries({ queryKey: ["accounting", "accounts"] });
-    },
-    onError: (err) => setAccountError(err instanceof ApiError ? err.message : "حصل خطأ غير متوقع"),
-  });
 
   const [entryDescription, setEntryDescription] = useState("");
   const [lines, setLines] = useState<LineInput[]>([
@@ -151,8 +136,6 @@ export function AccountingPage() {
   const totalCredit = lines.reduce((sum, l) => sum + (Number(l.credit) || 0), 0);
   const balanced = totalDebit === totalCredit;
   const accounts = accountsQuery.data ?? [];
-  const accountsList = useListState([] as const, { prefix: "accounts." });
-  const accountsPageQuery = usePaginatedQuery<Account>(["accounting", "accounts"], "/accounting/accounts", { ...accountsList.params, companyId });
   const entries = entriesQuery.data?.items ?? [];
 
   const STATUS_META: Record<string, { label: string; tone: "success" | "danger" | "neutral" }> = {
@@ -170,60 +153,7 @@ export function AccountingPage() {
         </p>
       )}
 
-      <div className={`mb-6 grid grid-cols-1 gap-6 ${canManage ? "lg:grid-cols-2" : ""}`}>
-        {canManage && !isGroupView && (
-          <Card>
-            <CardHeader>
-              <CardTitle>إضافة حساب لدليل الحسابات</CardTitle>
-            </CardHeader>
-            <CardBody>
-              <form onSubmit={(e: FormEvent) => { e.preventDefault(); createAccount.mutate(); }} className="space-y-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <Field label="الكود">
-                    <Input required value={accountForm.code} onChange={(e) => setAccountForm({ ...accountForm, code: e.target.value })} />
-                  </Field>
-                  <Field label="اسم الحساب">
-                    <Input required value={accountForm.name} onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })} />
-                  </Field>
-                  <Field label="النوع">
-                    <Select value={accountForm.accountType} onChange={(e) => setAccountForm({ ...accountForm, accountType: e.target.value })}>
-                      {ACCOUNT_TYPES.map((t) => <option key={t} value={t}>{ACCOUNT_TYPE_LABELS[t]}</option>)}
-                    </Select>
-                  </Field>
-                </div>
-                {accountError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{accountError}</p>}
-                <Button type="submit" disabled={createAccount.isPending}>إضافة</Button>
-              </form>
-            </CardBody>
-          </Card>
-        )}
-
-        <Card>
-          <CardHeader>
-            <CardTitle>دليل الحسابات ({accountsPageQuery.data?.total ?? 0})</CardTitle>
-          </CardHeader>
-          <CardBody className="max-h-80 overflow-y-auto p-0">
-            <Table>
-              <THead>
-                <TR><TH>الكود</TH><TH>الاسم</TH><TH>النوع</TH><TH>الحالة</TH></TR>
-              </THead>
-              <TBody>
-                {(accountsPageQuery.data?.items ?? []).map((a) => (
-                  <TR key={a.id}>
-                    <TD className="font-mono">{a.code}</TD>
-                    <TD className="font-semibold text-slate-900">{a.name}</TD>
-                    <TD>{ACCOUNT_TYPE_LABELS[a.accountType] ?? a.accountType}</TD>
-                    <TD><Badge tone={a.isActive ? "success" : "neutral"}>{a.isActive ? "فعّال" : "معطّل"}</Badge></TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-            {accountsPageQuery.data && (
-              <Pagination total={accountsPageQuery.data.total} limit={accountsPageQuery.data.limit} offset={accountsPageQuery.data.offset} onPageChange={accountsList.setPage} isFetching={accountsPageQuery.isFetching} />
-            )}
-          </CardBody>
-        </Card>
-      </div>
+      <ChartOfAccountsTree accounts={accounts} companyId={companyId} canManage={canManage} isGroupView={isGroupView} />
 
       {canCreateEntry && !isGroupView && (
         <Card className="mb-6">
@@ -244,7 +174,7 @@ export function AccountingPage() {
                   <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1fr_1fr]">
                     <Select required value={line.accountId} onChange={(e) => updateLine(i, { accountId: e.target.value })}>
                       <option value="">اختر حساب</option>
-                      {accounts.map((a) => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}
+                      {accounts.filter((a) => a.isActive && a.isPostable !== false).map((a) => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}
                     </Select>
                     <Input type="number" placeholder="مدين" value={line.debit} onChange={(e) => updateLine(i, { debit: e.target.value, credit: e.target.value ? "" : line.credit })} />
                     <Input type="number" placeholder="دائن" value={line.credit} onChange={(e) => updateLine(i, { credit: e.target.value, debit: e.target.value ? "" : line.debit })} />

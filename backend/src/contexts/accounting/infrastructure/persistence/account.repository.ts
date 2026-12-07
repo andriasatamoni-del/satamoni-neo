@@ -25,6 +25,11 @@ export class AccountRepository implements AccountRepositoryPort {
           branch_id: row.branch_id,
           is_active: row.is_active,
           is_system_account: row.is_system_account,
+          name_en: row.name_en,
+          description: row.description,
+          increases_when: row.increases_when,
+          decreases_when: row.decreases_when,
+          example: row.example,
         },
       });
   }
@@ -79,6 +84,10 @@ export class AccountRepository implements AccountRepositoryPort {
       name_en: account.nameEn,
       normal_balance: account.normalBalance,
       is_postable: account.isPostable,
+      description: account.description,
+      increases_when: account.increasesWhen,
+      decreases_when: account.decreasesWhen,
+      example: account.example,
       ...(account.companyId ? { company_id: account.companyId } : {}),
     };
   }
@@ -98,6 +107,10 @@ export class AccountRepository implements AccountRepositoryPort {
       nameEn: row.name_en,
       normalBalance: row.normal_balance as NormalBalance | null,
       isPostable: row.is_postable,
+      description: row.description,
+      increasesWhen: row.increases_when,
+      decreasesWhen: row.decreases_when,
+      example: row.example,
     });
   }
 }

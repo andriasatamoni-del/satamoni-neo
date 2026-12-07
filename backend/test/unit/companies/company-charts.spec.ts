@@ -59,4 +59,21 @@ describe("company chart seed data", () => {
   test("a CSV without a parent row is rejected", () => {
     expect(() => parseChart("code,name_ar,name_en,nature,type,active\n1.1,x,y,مدين,تفصيلي,yes\n")).toThrow(/parent/);
   });
+  test("every account carries a plain-language guide, and no wallet phone number is stored", () => {
+    for (const company of ["satamoni", "vanda_trade"]) {
+      const chart = loadChart(company);
+      expect(chart.filter((r) => !r.description).map((r) => r.code)).toEqual([]);
+      expect(chart.some((r) => /01[0-25]\d{8}/.test(JSON.stringify(r)))).toBe(false);
+    }
+    const instapay = loadChart("satamoni").find((r) => r.code === "1.1.3.1.01")!;
+    expect(instapay.increasesWhen).toBeTruthy();
+    expect(instapay.decreasesWhen).toBeTruthy();
+  });
+
+  test("Satamoni has a postable general supplier account under each supplier heading", () => {
+    const chart = loadChart("satamoni");
+    expect(chart.find((r) => r.code === "2.1.1.1.01")).toMatchObject({ isPostable: true, parentCode: "2.1.1.1", normalBalance: "CREDIT" });
+    expect(chart.find((r) => r.code === "2.1.1.2.01")).toMatchObject({ isPostable: true, parentCode: "2.1.1.2" });
+    expect(loadPostingDefaults().satamoni.find((d) => d.role === "supplier_payable")).toMatchObject({ code: "2.1.1.1.01", auto: false });
+  });
 });

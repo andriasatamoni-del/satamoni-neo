@@ -6,6 +6,7 @@
       { "match": "عصافر", "code": "1.1.1.1.03" }
     ] },
     { "role": "sales_revenue", "auto": false, "code": "4.1.1" },
+    { "role": "supplier_payable", "auto": false, "code": "2.1.1.1.01" },
     { "role": "cogs", "auto": false, "code": "5.1" },
     { "role": "inventory", "auto": false, "branches": [
       { "match": "محرم", "code": "1.1.6.4" },

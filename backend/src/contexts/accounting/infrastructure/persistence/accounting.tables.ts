@@ -23,6 +23,10 @@ export const accounts = pgTable("accounts", {
   name_en: text(),
   normal_balance: text(),
   is_postable: boolean().default(true).notNull(),
+  description: text(),
+  increases_when: text(),
+  decreases_when: text(),
+  example: text(),
 }, (table) => [
   foreignKey({
       columns: [table.branch_id],

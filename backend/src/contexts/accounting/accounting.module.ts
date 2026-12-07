@@ -12,6 +12,8 @@ import { AccountingReportsReader } from "./infrastructure/persistence/accounting
 import { AccountingPeriodRepository } from "./infrastructure/persistence/accounting-period.repository";
 import { FiscalYearClosingRepository } from "./infrastructure/persistence/fiscal-year-closing.repository";
 import { RegisterAccountHandler } from "./application/commands/register-account.handler";
+import { UpdateAccountHandler } from "./application/commands/update-account.handler";
+import { GetBalanceSheetHandler } from "./application/queries/get-balance-sheet.handler";
 import { RegisterJournalEntryHandler } from "./application/commands/register-journal-entry.handler";
 import { PostJournalEntryHandler } from "./application/commands/post-journal-entry.handler";
 import { ReverseJournalEntryHandler } from "./application/commands/reverse-journal-entry.handler";
@@ -74,6 +76,8 @@ import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase
     { provide: POSTING_ACCOUNT_RESOLVER, useClass: PostingAccountResolver },
     PostingAccountsService,
     RegisterAccountHandler,
+    UpdateAccountHandler,
+    GetBalanceSheetHandler,
     RegisterJournalEntryHandler,
     PostJournalEntryHandler,
     ReverseJournalEntryHandler,

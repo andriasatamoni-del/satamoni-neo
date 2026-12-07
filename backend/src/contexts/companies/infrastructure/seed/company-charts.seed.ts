@@ -19,6 +19,10 @@ export interface ChartRow {
   isActive: boolean;
   accountType: AccountType;
   parentCode: string | null;
+  description: string | null;
+  increasesWhen: string | null;
+  decreasesWhen: string | null;
+  example: string | null;
 }
 
 export interface PostingDefault {
@@ -69,6 +73,10 @@ export function parseChart(csv: string): ChartRow[] {
     return index;
   };
   const [code, nameAr, nameEn, nature, type, active] = ["code", "name_ar", "name_en", "nature", "type", "active"].map(at);
+  // Optional plain-language guide columns.
+  const optional = (name: string) => columns.indexOf(name);
+  const [description, increasesWhen, decreasesWhen, example] = ["description", "increases_when", "decreases_when", "example"].map(optional);
+  const text = (cells: string[], index: number) => (index >= 0 && cells[index] ? cells[index] : null);
   const rows = body.map((line) => {
     const cells = parseCsvLine(line);
     const accountCode = cells[code];
@@ -84,6 +92,10 @@ export function parseChart(csv: string): ChartRow[] {
       isActive: (cells[active] ?? "yes").toLowerCase() !== "no",
       accountType,
       parentCode: segments.length > 1 ? segments.slice(0, -1).join(".") : null,
+      description: text(cells, description),
+      increasesWhen: text(cells, increasesWhen),
+      decreasesWhen: text(cells, decreasesWhen),
+      example: text(cells, example),
     } satisfies ChartRow;
   });
   const codes = new Set(rows.map((r) => r.code));
@@ -108,11 +120,24 @@ export function loadPostingDefaults(folder = CHARTS_FOLDER): Record<string, Post
 type AnyDb = NodePgDatabase<any>;
 
 export async function seedCompanyChart(db: AnyDb, companyId: string, rows: ChartRow[]): Promise<number> {
-  const existing = await db.select({ id: accounts.id, code: accounts.code }).from(accounts).where(eq(accounts.company_id, companyId));
+  const existing = await db
+    .select({ id: accounts.id, code: accounts.code, description: accounts.description })
+    .from(accounts)
+    .where(eq(accounts.company_id, companyId));
   const idByCode = new Map(existing.map((a) => [a.code, a.id]));
+  const unexplained = new Set(existing.filter((a) => a.description === null).map((a) => a.code));
   let inserted = 0;
   for (const row of rows) {
-    if (idByCode.has(row.code)) continue;
+    if (idByCode.has(row.code)) {
+      // Fill the guide once for accounts seeded before it existed; never overwrite what the accountant wrote.
+      if (unexplained.has(row.code) && row.description) {
+        await db
+          .update(accounts)
+          .set({ description: row.description, increases_when: row.increasesWhen, decreases_when: row.decreasesWhen, example: row.example })
+          .where(eq(accounts.id, idByCode.get(row.code)!));
+      }
+      continue;
+    }
     const [created] = await db
       .insert(accounts)
       .values({
@@ -124,6 +149,10 @@ export async function seedCompanyChart(db: AnyDb, companyId: string, rows: Chart
         normal_balance: row.normalBalance,
         is_postable: row.isPostable,
         is_active: row.isActive,
+        description: row.description,
+        increases_when: row.increasesWhen,
+        decreases_when: row.decreasesWhen,
+        example: row.example,
         is_system_account: true,
         parent_account_id: row.parentCode ? (idByCode.get(row.parentCode) ?? null) : null,
       })

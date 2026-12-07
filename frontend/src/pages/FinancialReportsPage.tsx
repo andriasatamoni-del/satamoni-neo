@@ -112,6 +112,7 @@ const ACCOUNTING_READ = [PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAG
 const TABS = [
   { key: "income-statement", label: "قائمة الدخل", perm: ACCOUNTING_READ },
   { key: "trial-balance", label: "ميزان المراجعة", perm: ACCOUNTING_READ },
+  { key: "balance-sheet", label: "الميزانية", perm: ACCOUNTING_READ },
   { key: "general-ledger", label: "دفتر الأستاذ", perm: ACCOUNTING_READ },
   { key: "food-cost", label: "تكلفة الطعام", perm: PERMISSION.REPORTS_VIEW },
   { key: "branch-health", label: "صحة الفروع", perm: PERMISSION.REPORTS_BRANCH_HEALTH, companyWideOnly: true },
@@ -159,6 +160,7 @@ export function FinancialReportsPage() {
       <Tabs tabs={tabs} active={tab} onChange={setTab} />
       {tab === "income-statement" && <IncomeStatementTab />}
       {tab === "trial-balance" && <TrialBalanceTab />}
+      {tab === "balance-sheet" && <BalanceSheetTab />}
       {tab === "general-ledger" && <GeneralLedgerTab accounts={accountsQuery.data ?? []} />}
       {tab === "food-cost" && <FoodCostTab />}
       {tab === "branch-health" && <BranchHealthTab />}
@@ -306,6 +308,92 @@ function IncomeSection({ title, lines, total }: { title: string; lines: IncomeSt
         </ul>
       )}
     </div>
+  );
+}
+
+interface BalanceSheetSection { lines: { accountId: string; code: string; name: string; balance: number }[]; total: number }
+interface BalanceSheetResult {
+  asOf: string;
+  assets: BalanceSheetSection;
+  liabilities: BalanceSheetSection;
+  equity: BalanceSheetSection;
+  currentResult: number;
+  totalLiabilitiesAndEquity: number;
+  difference: number;
+}
+
+function BalanceSheetSectionTable({ title, section, extra }: { title: string; section: BalanceSheetSection; extra?: { label: string; value: number } }) {
+  return (
+    <div className="mb-4">
+      <h4 className="mb-1 text-sm font-bold text-slate-800">{title}</h4>
+      <Table>
+        <TBody>
+          {section.lines.map((l) => (
+            <TR key={l.accountId}>
+              <TD className="w-28 font-mono text-xs">{l.code}</TD>
+              <TD>{l.name}</TD>
+              <TD className={`text-left ${l.balance < 0 ? "text-red-600" : ""}`}>{fmt(l.balance)}</TD>
+            </TR>
+          ))}
+          {extra && (
+            <TR>
+              <TD />
+              <TD className="italic">{extra.label}</TD>
+              <TD className={`text-left ${extra.value < 0 ? "text-red-600" : ""}`}>{fmt(extra.value)}</TD>
+            </TR>
+          )}
+          <TR>
+            <TD />
+            <TD className="font-bold">إجمالي {title}</TD>
+            <TD className="text-left font-bold">{fmt(section.total + (extra?.value ?? 0))}</TD>
+          </TR>
+        </TBody>
+      </Table>
+    </div>
+  );
+}
+
+function BalanceSheetTab() {
+  const [asOf, setAsOf] = useState(todayStr());
+  const { companyId, isGroupView } = useCompany();
+  const query = useQuery({
+    queryKey: ["accounting", "reports", "balance-sheet", asOf, companyId],
+    queryFn: () => apiRequest<BalanceSheetResult>(withCompany(`/accounting/reports/balance-sheet?asOf=${asOf}`, companyId)),
+    enabled: !isGroupView,
+  });
+  const data = query.data;
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-wrap items-end justify-between gap-3">
+        <CardTitle>الميزانية (قائمة المركز المالي)</CardTitle>
+        <Field label="في تاريخ">
+          <Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+        </Field>
+      </CardHeader>
+      <CardBody>
+        {isGroupView && <EmptyState>الميزانية بتطلع لكل شركة لوحدها. اختار شركة من فوق.</EmptyState>}
+        {query.isLoading && <p className="text-sm text-slate-400">بيتحمّل...</p>}
+        {data && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" data-testid="balance-sheet">
+            <div>
+              <BalanceSheetSectionTable title="الأصول" section={data.assets} />
+            </div>
+            <div>
+              <BalanceSheetSectionTable title="الالتزامات" section={data.liabilities} />
+              <BalanceSheetSectionTable title="حقوق الملكية" section={data.equity} extra={{ label: "صافي ربح/خسارة الفترة (لسه ماتقفلش)", value: data.currentResult }} />
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-6 text-sm font-semibold text-slate-700 lg:col-span-2">
+              <span>إجمالي الأصول: {fmt(data.assets.total)} ج.م</span>
+              <span>الالتزامات + حقوق الملكية: {fmt(data.totalLiabilitiesAndEquity)} ج.م</span>
+              <span className={data.difference === 0 ? "text-emerald-700" : "text-red-700"}>
+                {data.difference === 0 ? "متزنة ✓" : `فرق ${fmt(data.difference)} - راجع القيود`}
+              </span>
+            </div>
+          </div>
+        )}
+      </CardBody>
+    </Card>
   );
 }
 
