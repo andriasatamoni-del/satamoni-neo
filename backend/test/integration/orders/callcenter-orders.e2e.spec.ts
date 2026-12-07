@@ -222,7 +222,8 @@ describe("Call center phone orders (strict accounting)", () => {
     expect(created.body).toMatchObject({ source: "callcenter", branchId: world.branchA, createdBy: callcenterId, deliveryFee: 12.5, deliveryAreaId: area.id });
     expect(created.body.total).toBe(2 * VARIANT_PRICE + 12.5);
     expect(new Date(created.body.expectedDeliveryAt).toISOString()).toBe(expectedDeliveryAt);
-    expect(await accountBalance(world, "4100")).toBe(salesBefore - (2 * VARIANT_PRICE + 12.5));
+    // رسوم التوصيل بقت بتتقيّد في حساب إيراد رسوم التوصيل، والمبيعات بتاخد قيمة الأصناف بس
+    expect(await accountBalance(world, "4100")).toBe(salesBefore - 2 * VARIANT_PRICE);
     expect(await ledgerImbalance(world)).toBe(0);
 
     const branchList = await request(http).get("/orders").query({ source: "callcenter" }).set(auth(world.tokens.managerA));

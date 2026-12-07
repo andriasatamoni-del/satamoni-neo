@@ -31,6 +31,7 @@
     ] },
     { "role": "talabat_receivable", "auto": true, "code": "1.1.4.1" },
     { "role": "talabat_sales", "auto": true, "code": "4.1.3" },
+    { "role": "takeaway_sales", "auto": true, "code": "4.1.2" },
     { "role": "instapay", "auto": true, "code": "1.1.3.1.01" },
     { "role": "orange_cash", "auto": true, "code": "1.1.3.2.01" },
     { "role": "card_fees", "auto": true, "code": "6.3.4" },
