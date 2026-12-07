@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, ApiError } from "../shared/api/client";
+import { useCompany, withCompany } from "../shared/company/CompanyContext";
 import { useAuth } from "../shared/auth/AuthContext";
 import { PageHeader } from "../shared/ui/PageHeader";
 import { Card, CardBody, CardHeader, CardTitle } from "../shared/ui/Card";
@@ -45,17 +46,18 @@ export function TreasuriesPage() {
   const canTransfer = can(user, PERMISSION.TREASURIES_TRANSFER);
   const canManageBanks = can(user, PERMISSION.BANKS_MANAGE);
   const [branchId, setBranchId] = useState("");
+  const { companyId } = useCompany();
 
   const treasuriesQuery = useQuery({
-    queryKey: ["treasuries", branchId],
-    queryFn: () => apiRequest<Treasury[]>(`/treasuries${branchId ? `?branchId=${branchId}` : ""}`),
+    queryKey: ["treasuries", branchId, companyId],
+    queryFn: () => apiRequest<Treasury[]>(withCompany(`/treasuries${branchId ? `?branchId=${branchId}` : ""}`, companyId)),
     enabled: tab === "treasuries",
   });
   const banksQuery = useQuery({ queryKey: ["banks"], queryFn: () => apiRequest<Bank[]>("/banks"), enabled: tab === "banks" });
   const banksList = useListState([] as const, { prefix: "banks." });
   const banksPageQuery = usePaginatedQuery<Bank>(["banks", "list"], "/banks", banksList.params, { enabled: tab === "banks" });
   const bankAccountsList = useListState([] as const, { prefix: "accounts." });
-  const bankAccountsPageQuery = usePaginatedQuery<BankAccount>(["banks", "accounts"], "/banks/accounts", bankAccountsList.params, { enabled: tab === "banks" });
+  const bankAccountsPageQuery = usePaginatedQuery<BankAccount>(["banks", "accounts"], "/banks/accounts", { ...bankAccountsList.params, companyId }, { enabled: tab === "banks" });
 
   const branchName = (id: string | null) => (id ? branches.find((b) => b.id === id)?.name ?? id : "مشتركة");
 
@@ -116,6 +118,7 @@ export function TreasuriesPage() {
           bankId: accountForm.bankId, name: accountForm.name,
           accountNumber: accountForm.accountNumber || undefined, iban: accountForm.iban || undefined,
           bankBranchName: accountForm.bankBranchName || undefined, branchId: accountForm.branchId || undefined,
+          companyId: accountForm.branchId ? undefined : companyId ?? undefined,
         },
       }),
     onSuccess: () => {

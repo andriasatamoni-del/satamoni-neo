@@ -35,10 +35,6 @@ describe("JournalEntryRepository + DB-level invariants (trigger حقيقي)", ()
     await closeScriptDb(db);
   });
 
-  // TRUNCATE (مش DELETE) عمدًا هنا - القيود بتتسجل POSTED فعليًا خلال التستات، والـtrigger اللي بيمنع
-  // التعديل على سطور قيد POSTED (block_posted_journal_entry_line_changes) بيرفض أي DELETE عليها كمان
-  // (مش بس INSERT/UPDATE) بما إنه نفس فلسفة "غير قابل للتعديل إطلاقًا". TRUNCATE بيتخطى الـrow-level
-  // triggers دي تمامًا (مش زي DELETE) فمناسب هنا كأداة تنظيف تستات فقط - مش استخدام حقيقي في التطبيق.
   afterEach(async () => {
     await truncate(db, journalEntryLines, journalEntries);
   });
@@ -73,11 +69,7 @@ describe("JournalEntryRepository + DB-level invariants (trigger حقيقي)", ()
     expect(await entryRepo.list({ sourceType: "ghost_source" })).toHaveLength(0);
   });
 
-  // الاختبار الأهم هنا: التحقق الفعلي حقيقي على مستوى القاعدة نفسها، مش بس اعتماد على الدومين -
-  // بنتخطّى الدومين عمدًا (INSERT مباشر) عشان نتأكد إن الـtrigger شغّال فعلًا لوحده
   test("الـDB trigger بيرفض فعليًا قيد غير متزن حتى لو اتحط مباشرة من غير الدومين", async () => {
-    // الحالة هنا DRAFT عمدًا (مش POSTED) - عشان نعزل تحقق "الاتزان" لوحده، من غير ما يتقطع بتريجر
-    // "منع تعديل قيد POSTED" اللي هيرفض أي INSERT على سطور قيد POSTED من الأساس قبل ما يوصل لتحقق الاتزان
     const entryId = crypto.randomUUID();
     await db.insert(journalEntries).values({ id: entryId, entry_number: "JE-999999", entry_date: new Date(), source_type: "manual", status: "DRAFT" });
 
@@ -94,9 +86,6 @@ describe("JournalEntryRepository + DB-level invariants (trigger حقيقي)", ()
   });
 
   test("الـDB trigger بيرفض فعليًا أي تعديل على سطور قيد POSTED", async () => {
-    // sourceType غير "manual" عمدًا هنا - القيد اليدوي بقى بيتسجل DRAFT (راجع تعليق
-    // JournalEntry.register())، والاختبار ده بيتأكد من قابلية التعديل لقيد POSTED فعليًا، مش من حالة
-    // القيد وقت التسجيل
     const entry = JournalEntry.register({
       sourceType: "order_sale",
       lines: [

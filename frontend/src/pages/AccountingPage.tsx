@@ -13,8 +13,11 @@ import { ListFilters } from "../shared/ui/ListFilters";
 import { Pagination } from "../shared/ui/Pagination";
 import { useListState } from "../shared/ui/useListState";
 import { usePaginatedQuery } from "../shared/api/usePaginatedQuery";
+import { useCompany, withCompany } from "../shared/company/CompanyContext";
+import { PostingAccountsPanel } from "./accounting/PostingAccountsPanel";
+import { CompanySettingsPanel } from "./accounting/CompanySettingsPanel";
 
-interface Account { id: string; code: string; name: string; accountType: string; isActive: boolean; }
+interface Account { id: string; code: string; name: string; accountType: string; isActive: boolean; isPostable?: boolean; companyId?: string; }
 interface JournalEntryLine { accountId: string; debit: number; credit: number; description: string | null; }
 interface JournalEntry {
   id: string; entryNumber: string | null; entryDate: string; description: string | null;
@@ -41,15 +44,16 @@ export function AccountingPage() {
   const canPostEntry = allowed(PERMISSION.ACCOUNTING_POST);
   const canClosePeriod = allowed(PERMISSION.ACCOUNTING_CLOSE_PERIOD);
   const canCloseYear = allowed(PERMISSION.ACCOUNTING_CLOSE_YEAR);
-  const accountsQuery = useQuery({ queryKey: ["accounting", "accounts"], queryFn: () => apiRequest<Account[]>("/accounting/accounts") });
-  // القيود صفحات من السيرفر (NEO-6): البحث والفلاتر والصفحة في الـURL
+  const { companyId, current: currentCompany, isGroupView } = useCompany();
+  const canEditCompanies = allowed(PERMISSION.COMPANIES_MANAGE);
+  const accountsQuery = useQuery({ queryKey: ["accounting", "accounts", companyId], queryFn: () => apiRequest<Account[]>(withCompany("/accounting/accounts", companyId)) });
   const entriesList = useListState(["q", "status", "sourceType", "from", "to"] as const, { prefix: "je." });
-  const entriesQuery = usePaginatedQuery<JournalEntry>(["accounting", "journal-entries"], "/accounting/journal-entries", entriesList.params);
+  const entriesQuery = usePaginatedQuery<JournalEntry>(["accounting", "journal-entries"], "/accounting/journal-entries", { ...entriesList.params, companyId });
 
   const [accountForm, setAccountForm] = useState({ code: "", name: "", accountType: "ASSET" });
   const [accountError, setAccountError] = useState<string | null>(null);
   const createAccount = useMutation({
-    mutationFn: () => apiRequest("/accounting/accounts", { method: "POST", body: accountForm }),
+    mutationFn: () => apiRequest("/accounting/accounts", { method: "POST", body: { ...accountForm, companyId: companyId ?? undefined } }),
     onSuccess: () => {
       setAccountForm({ code: "", name: "", accountType: "ASSET" });
       setAccountError(null);
@@ -69,6 +73,7 @@ export function AccountingPage() {
       apiRequest("/accounting/journal-entries", {
         method: "POST",
         body: {
+          companyId: companyId ?? undefined,
           description: entryDescription || undefined,
           lines: lines.map((l) => ({ accountId: l.accountId, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0 })),
         },
@@ -103,11 +108,11 @@ export function AccountingPage() {
     queryFn: () => apiRequest<AccountingPeriod[]>(`/accounting/periods?year=${closeYear}`),
   });
   const fiscalYearClosingsQuery = useQuery({
-    queryKey: ["accounting", "fiscal-year-closings"],
-    queryFn: () => apiRequest<FiscalYearClosing[]>("/accounting/fiscal-year-closings"),
+    queryKey: ["accounting", "fiscal-year-closings", companyId],
+    queryFn: () => apiRequest<FiscalYearClosing[]>(withCompany("/accounting/fiscal-year-closings", companyId)),
   });
   const fiscalYearClosingsList = useListState([] as const, { prefix: "fiscalYearClosings." });
-  const fiscalYearClosingsPageQuery = usePaginatedQuery<FiscalYearClosing>(["accounting", "fiscal-year-closings"], "/accounting/fiscal-year-closings", fiscalYearClosingsList.params);
+  const fiscalYearClosingsPageQuery = usePaginatedQuery<FiscalYearClosing>(["accounting", "fiscal-year-closings"], "/accounting/fiscal-year-closings", { ...fiscalYearClosingsList.params, companyId });
   const [closeError, setCloseError] = useState<string | null>(null);
 
   const closePeriodMutation = useMutation({
@@ -120,7 +125,7 @@ export function AccountingPage() {
   });
 
   const closeFiscalYearMutation = useMutation({
-    mutationFn: () => apiRequest("/accounting/fiscal-year-closings", { method: "POST", body: { year: closeYear } }),
+    mutationFn: () => apiRequest("/accounting/fiscal-year-closings", { method: "POST", body: { year: closeYear, companyId: companyId ?? undefined } }),
     onSuccess: () => {
       setCloseError(null);
       queryClient.invalidateQueries({ queryKey: ["accounting", "fiscal-year-closings"] });
@@ -147,7 +152,7 @@ export function AccountingPage() {
   const balanced = totalDebit === totalCredit;
   const accounts = accountsQuery.data ?? [];
   const accountsList = useListState([] as const, { prefix: "accounts." });
-  const accountsPageQuery = usePaginatedQuery<Account>(["accounting", "accounts"], "/accounting/accounts", accountsList.params);
+  const accountsPageQuery = usePaginatedQuery<Account>(["accounting", "accounts"], "/accounting/accounts", { ...accountsList.params, companyId });
   const entries = entriesQuery.data?.items ?? [];
 
   const STATUS_META: Record<string, { label: string; tone: "success" | "danger" | "neutral" }> = {
@@ -158,10 +163,15 @@ export function AccountingPage() {
 
   return (
     <div>
-      <PageHeader title="المحاسبة" description="دليل الحسابات والقيود اليومية" />
+      <PageHeader title="المحاسبة" description={currentCompany ? `دليل الحسابات والقيود اليومية - ${currentCompany.name}` : "دليل الحسابات والقيود اليومية"} />
+      {isGroupView && (
+        <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
+          إنت شايف كل الشركات مع بعض (عرض غير مجمّع ومن غير استبعاد المعاملات بين الشركات). عشان تضيف حساب أو قيد أو تقفل سنة، اختار شركة من فوق.
+        </p>
+      )}
 
       <div className={`mb-6 grid grid-cols-1 gap-6 ${canManage ? "lg:grid-cols-2" : ""}`}>
-        {canManage && (
+        {canManage && !isGroupView && (
           <Card>
             <CardHeader>
               <CardTitle>إضافة حساب لدليل الحسابات</CardTitle>
@@ -215,7 +225,7 @@ export function AccountingPage() {
         </Card>
       </div>
 
-      {canCreateEntry && (
+      {canCreateEntry && !isGroupView && (
         <Card className="mb-6">
           <CardHeader>
             <CardTitle>قيد يدوي جديد</CardTitle>
@@ -363,7 +373,7 @@ export function AccountingPage() {
               <p className="text-sm font-semibold text-emerald-700">
                 سنة {closeYear} مقفولة بالفعل - صافي الربح: {fiscalYearClosingsQuery.data?.find((c) => c.year === closeYear)?.netIncome}ج
               </p>
-            ) : canCloseYear && (
+            ) : canCloseYear && !isGroupView && (
               <>
                 <Button onClick={() => closeFiscalYearMutation.mutate()} disabled={closeFiscalYearMutation.isPending || !allMonthsClosed}>
                   قفل السنة المالية {closeYear}
@@ -397,6 +407,13 @@ export function AccountingPage() {
           )}
         </CardBody>
       </Card>
+
+      {companyId && (
+        <div className="mt-6 grid grid-cols-1 gap-6">
+          <PostingAccountsPanel companyId={companyId} accounts={accounts} canEdit={canEditCompanies} />
+          {canEditCompanies && <CompanySettingsPanel companyId={companyId} />}
+        </div>
+      )}
     </div>
   );
 }

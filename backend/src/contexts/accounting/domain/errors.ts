@@ -104,8 +104,6 @@ export class RetainedEarningsAccountNotFoundError extends DomainError {
   }
 }
 
-// Phase 3.1 (BL-08): a financial operation was attempted while the chart of accounts lacks a required account. In strict
-// mode (default) the whole business command is rejected and rolled back - never "success with a silently skipped journal".
 export class AccountingNotConfiguredError extends DomainError {
   readonly httpStatus = 503;
   constructor(public readonly missingCodes: string[], public readonly flow: string) {

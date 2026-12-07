@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "../shared/api/client";
+import { useCompany, withCompany, GROUP_VIEW_LABEL } from "../shared/company/CompanyContext";
 import { useAuth } from "../shared/auth/AuthContext";
 import { PageHeader } from "../shared/ui/PageHeader";
 import { Card, CardBody, CardHeader, CardTitle } from "../shared/ui/Card";
@@ -113,9 +114,20 @@ const TABS = [
   { key: "trial-balance", label: "ميزان المراجعة", perm: ACCOUNTING_READ },
   { key: "general-ledger", label: "دفتر الأستاذ", perm: ACCOUNTING_READ },
   { key: "food-cost", label: "تكلفة الطعام", perm: PERMISSION.REPORTS_VIEW },
-  // مقارنة شاملة بين كل الفروع (مدير الفرع مقفول على فرعه، مش له معنى يقارن فروع تانية)
   { key: "branch-health", label: "صحة الفروع", perm: PERMISSION.REPORTS_BRANCH_HEALTH, companyWideOnly: true },
 ];
+
+function CompanyScopeNote() {
+  const { current, isGroupView } = useCompany();
+  if (isGroupView) {
+    return (
+      <p className="m-4 mb-0 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
+        {GROUP_VIEW_LABEL}: مجموع الشركتين من غير استبعاد المعاملات بين الشركات - مش قوائم مجمّعة.
+      </p>
+    );
+  }
+  return current ? <p className="m-4 mb-0 text-sm font-semibold text-slate-600">الشركة: {current.name}</p> : null;
+}
 
 function fmt(n: number): string {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(n);
@@ -134,9 +146,10 @@ function monthAgoStr(): string {
 export function FinancialReportsPage() {
   const { user } = useAuth();
   const { tabs, active: tab, setActive: setTab } = usePermittedTabs(TABS);
+  const { companyId } = useCompany();
   const accountsQuery = useQuery({
-    queryKey: ["accounting", "accounts"],
-    queryFn: () => apiRequest<Account[]>("/accounting/accounts"),
+    queryKey: ["accounting", "accounts", companyId],
+    queryFn: () => apiRequest<Account[]>(withCompany("/accounting/accounts", companyId)),
     enabled: tab === "general-ledger" && can(user, ...ACCOUNTING_READ),
   });
 
@@ -231,13 +244,15 @@ function FoodCostTab() {
 function IncomeStatementTab() {
   const [from, setFrom] = useState(monthAgoStr());
   const [to, setTo] = useState(todayStr());
+  const { companyId } = useCompany();
   const query = useQuery({
-    queryKey: ["accounting", "reports", "income-statement", from, to],
-    queryFn: () => apiRequest<IncomeStatementResult>(`/accounting/reports/income-statement?from=${from}&to=${to}`),
+    queryKey: ["accounting", "reports", "income-statement", from, to, companyId],
+    queryFn: () => apiRequest<IncomeStatementResult>(withCompany(`/accounting/reports/income-statement?from=${from}&to=${to}`, companyId)),
   });
 
   return (
     <Card>
+      <CompanyScopeNote />
       <CardHeader className="flex flex-wrap items-end justify-between gap-3">
         <CardTitle>قائمة الدخل</CardTitle>
         <div className="flex items-end gap-3">
@@ -296,13 +311,15 @@ function IncomeSection({ title, lines, total }: { title: string; lines: IncomeSt
 
 function TrialBalanceTab() {
   const [asOf, setAsOf] = useState(todayStr());
+  const { companyId } = useCompany();
   const query = useQuery({
-    queryKey: ["accounting", "reports", "trial-balance", asOf],
-    queryFn: () => apiRequest<TrialBalanceResult>(`/accounting/reports/trial-balance?asOf=${asOf}`),
+    queryKey: ["accounting", "reports", "trial-balance", asOf, companyId],
+    queryFn: () => apiRequest<TrialBalanceResult>(withCompany(`/accounting/reports/trial-balance?asOf=${asOf}`, companyId)),
   });
 
   return (
     <Card>
+      <CompanyScopeNote />
       <CardHeader className="flex flex-wrap items-end justify-between gap-3">
         <CardTitle>ميزان المراجعة</CardTitle>
         <Field label="حتى تاريخ">

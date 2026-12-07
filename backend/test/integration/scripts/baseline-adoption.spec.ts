@@ -65,8 +65,10 @@ describe("Drizzle baseline adoption", () => {
   test("a fresh database runs the baseline and every later migration: schema, triggers and seed rows", async () => {
     await runMigrations(withDatabase(serverUrl, names.fresh));
     const pool = open(names.fresh);
-    expect(Number(await scalar(pool, "SELECT count(*) AS v FROM pg_tables WHERE schemaname = 'public'"))).toBe(97);
-    expect(Number(await scalar(pool, "SELECT count(*) AS v FROM pg_trigger WHERE NOT tgisinternal"))).toBe(6);
+    expect(Number(await scalar(pool, "SELECT count(*) AS v FROM pg_tables WHERE schemaname = 'public'"))).toBe(99);
+    expect(Number(await scalar(pool, "SELECT count(*) AS v FROM pg_trigger WHERE NOT tgisinternal"))).toBe(11);
+    expect(await scalar(pool, "SELECT string_agg(code, ',' ORDER BY code) AS v FROM companies")).toBe("satamoni,vanda_trade");
+    expect(Number(await scalar(pool, "SELECT count(*) AS v FROM accounts WHERE company_id = '00000000-0000-4000-8000-00000000c002'"))).toBe(124);
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM home_tiles"))).toBe(10);
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM drizzle.__drizzle_migrations"))).toBe(migrationCount);
 
@@ -78,6 +80,8 @@ describe("Drizzle baseline adoption", () => {
   test("a Kysely database at 058 adopts the baseline without re-running it, and keeps its data", async () => {
     const pool = await makeKyselyDatabase(names.kysely, LAST_KYSELY_MIGRATION);
     await pool.query("INSERT INTO branches (id, name, is_central_kitchen, supports_dine_in) VALUES (gen_random_uuid(), 'فرع قائم', false, true)");
+    await pool.query("INSERT INTO branches (id, name, is_central_kitchen, supports_dine_in) VALUES (gen_random_uuid(), 'المطبخ المركزي', true, false)");
+    await pool.query("INSERT INTO accounts (id, code, name, account_type) VALUES (gen_random_uuid(), '1100', 'الكاش', 'ASSET')");
 
     await pool.query("INSERT INTO users (id, name, email, password_hash, role) VALUES (gen_random_uuid(), 'مستخدم قائم', 'existing@baseline.test', 'x', 'admin')");
 
@@ -85,7 +89,10 @@ describe("Drizzle baseline adoption", () => {
 
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM drizzle.__drizzle_migrations"))).toBe(migrationCount);
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM users"))).toBe(1);
-    expect(await scalar(pool, "SELECT name AS v FROM branches")).toBe("فرع قائم");
+    expect(await scalar(pool, "SELECT c.code AS v FROM branches b JOIN companies c ON c.id = b.company_id WHERE b.name = 'فرع قائم'")).toBe("satamoni");
+    expect(await scalar(pool, "SELECT c.code AS v FROM branches b JOIN companies c ON c.id = b.company_id WHERE b.name = 'المطبخ المركزي'")).toBe("vanda_trade");
+    expect(await scalar(pool, "SELECT c.code AS v FROM accounts a JOIN companies c ON c.id = a.company_id WHERE a.code = '1100'")).toBe("satamoni");
+    expect(Number(await scalar(pool, "SELECT count(*) AS v FROM company_posting_accounts p JOIN companies c ON c.id = p.company_id WHERE c.code = 'satamoni' AND p.role = 'cash'"))).toBe(0);
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM kysely_migration"))).toBe(2);
     expect(await scalar(pool, "SELECT string_agg(role, ',') AS v FROM user_roles")).toBe("admin");
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM permissions"))).toBeGreaterThan(100);
