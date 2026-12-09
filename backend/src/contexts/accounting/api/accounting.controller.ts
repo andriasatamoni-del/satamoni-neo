@@ -51,6 +51,7 @@ import { BalanceTransferService } from "../application/services/balance-transfer
 import { ExecuteBalanceTransferDto } from "./dto/balance-transfer.dto";
 import { WALLET_CHANNELS, WalletReconciliationService, type WalletChannel } from "../application/services/wallet-reconciliation.service";
 import { WalletTransferDto } from "./dto/wallet-reconciliation.dto";
+import { BranchProfitabilityService } from "../application/services/branch-profitability.service";
 import { SetPostingAccountDto, ClearPostingAccountDto, ApplyPostingDefaultsDto } from "./dto/posting-account.dto";
 
 type AuthedRequest = Request & { user: AuthenticatedUser };
@@ -78,6 +79,7 @@ export class AccountingController {
     private readonly postingAccounts: PostingAccountsService,
     private readonly balanceTransfer: BalanceTransferService,
     private readonly walletReconciliation: WalletReconciliationService,
+    private readonly branchProfitability: BranchProfitabilityService,
     private readonly updateAccount: UpdateAccountHandler,
     private readonly getBalanceSheet: GetBalanceSheetHandler
   ) {}
@@ -188,6 +190,22 @@ export class AccountingController {
     const range = resolveReportRange(from, to, DEFAULT_INCOME_STATEMENT_RANGE_DAYS);
     const company = await this.companyScope.filterFor(req.user, companyId);
     return this.getIncomeStatement.execute(range.fromTs, range.toTs, branchId ?? null, company);
+  }
+
+  @Get("reports/branch-profitability")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async branchProfitabilityReport(
+    @Query("from") from: string | undefined,
+    @Query("to") to: string | undefined,
+    @Query("allocation") allocation: string | undefined,
+    @Query("companyId") companyId: string | undefined,
+    @Req() req: AuthedRequest
+  ) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    const range = resolveReportRange(from, to, DEFAULT_INCOME_STATEMENT_RANGE_DAYS);
+    if (range.fromTs > range.toTs) throw new BadRequestException("تاريخ البداية بعد تاريخ النهاية");
+    return this.branchProfitability.report(company, range.fromTs, range.toTs, allocation === "revenue" ? "revenue" : "none");
   }
 
   @Get("reports/balance-sheet")
