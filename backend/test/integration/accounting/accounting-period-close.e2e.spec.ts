@@ -118,6 +118,15 @@ describe("Accounting Period/Fiscal Year Close - إقفال الشهر والسن
     expect(res.body.error).toContain("لسه مفتوحة");
   });
 
+  test("معاينة الإقفال قبل قفل الشهور بتوضح الشهور المفتوحة وصافي الربح المتوقع", async () => {
+    const res = await request(app.getHttpServer()).get("/accounting/fiscal-year-closings/preview?year=2021").set("Authorization", `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.closed).toBeNull();
+    expect(res.body.openMonths).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(res.body).toMatchObject({ revenue: 1000, expenses: 300, netIncome: 700, closingDate: "2022-01-01" });
+    expect(res.body.blockers.length).toBeGreaterThan(0);
+  });
+
   test("POST /accounting/fiscal-year-closings بعد قفل كل الشهور - بيحسب صافي الربح صح وبيرحّل قيد إقفال", async () => {
     for (let m = 2; m <= 12; m++) {
       const res = await request(app.getHttpServer())
@@ -159,5 +168,42 @@ describe("Accounting Period/Fiscal Year Close - إقفال الشهر والسن
       .send({ year: 2021 });
     expect(res.status).toBe(409);
     expect(res.body.error).toContain("مقفولة بالفعل");
+  });
+
+  test("قيد الإقفال مش بيظهر في قائمة دخل السنة اللي بعدها، وقائمة دخل السنة المقفولة زي ما هي", async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const next = await request(app.getHttpServer()).get("/accounting/reports/income-statement?from=2022-01-01&to=2022-01-31").set(auth);
+    expect(next.status).toBe(200);
+    expect(next.body.revenueLines.find((l: { accountId: string }) => l.accountId === salesId)).toBeUndefined();
+    const closedYear = await request(app.getHttpServer()).get("/accounting/reports/income-statement?from=2021-01-01&to=2021-12-31").set(auth);
+    expect(closedYear.body.netIncome).toBe(700);
+  });
+
+  test("قيد الإقفال مايتعكسش من زرار العكس العادي", async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const preview = await request(app.getHttpServer()).get("/accounting/fiscal-year-closings/preview?year=2021").set(auth);
+    expect(preview.body.closed.netIncome).toBe(700);
+    const res = await request(app.getHttpServer()).post(`/accounting/journal-entries/${preview.body.closed.journalEntryId}/reverse`).set(auth).send({ reason: "تجربة" });
+    expect(res.status).toBe(409);
+  });
+
+  test("إعادة فتح السنة بتعكس قيد الإقفال وتشيل سجله، وبعدها تتقفل تاني عادي", async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    expect((await request(app.getHttpServer()).post("/accounting/fiscal-year-closings/2021/reopen").set(auth).send({})).status).toBe(400);
+    const reopened = await request(app.getHttpServer()).post("/accounting/fiscal-year-closings/2021/reopen").set(auth).send({ reason: "مصروف اتنسى" });
+    expect(reopened.status).toBe(201);
+
+    const preview = await request(app.getHttpServer()).get("/accounting/fiscal-year-closings/preview?year=2021").set(auth);
+    expect(preview.body.closed).toBeNull();
+    expect(preview.body.netIncome).toBe(700);
+    const tb = await request(app.getHttpServer()).get("/accounting/reports/trial-balance").set(auth);
+    const row = (id: string) => tb.body.rows.find((r: { accountId: string }) => r.accountId === id);
+    expect(row(retainedEarningsId)?.balance ?? 0).toBe(0);
+    expect(row(salesId).balance).toBe(1000);
+
+    expect((await request(app.getHttpServer()).post("/accounting/fiscal-year-closings/2021/reopen").set(auth).send({ reason: "تاني" })).status).toBe(409);
+    const again = await request(app.getHttpServer()).post("/accounting/fiscal-year-closings").set(auth).send({ year: 2021 });
+    expect(again.status).toBe(201);
+    expect(again.body.netIncome).toBe(700);
   });
 });

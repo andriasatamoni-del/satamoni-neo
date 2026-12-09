@@ -52,6 +52,8 @@ import { ExecuteBalanceTransferDto } from "./dto/balance-transfer.dto";
 import { WALLET_CHANNELS, WalletReconciliationService, type WalletChannel } from "../application/services/wallet-reconciliation.service";
 import { WalletTransferDto } from "./dto/wallet-reconciliation.dto";
 import { BranchProfitabilityService } from "../application/services/branch-profitability.service";
+import { FiscalYearService } from "../application/services/fiscal-year.service";
+import { ReopenFiscalYearDto } from "./dto/reopen-fiscal-year.dto";
 import { SetPostingAccountDto, ClearPostingAccountDto, ApplyPostingDefaultsDto } from "./dto/posting-account.dto";
 
 type AuthedRequest = Request & { user: AuthenticatedUser };
@@ -80,6 +82,7 @@ export class AccountingController {
     private readonly balanceTransfer: BalanceTransferService,
     private readonly walletReconciliation: WalletReconciliationService,
     private readonly branchProfitability: BranchProfitabilityService,
+    private readonly fiscalYear: FiscalYearService,
     private readonly updateAccount: UpdateAccountHandler,
     private readonly getBalanceSheet: GetBalanceSheetHandler
   ) {}
@@ -241,6 +244,26 @@ export class AccountingController {
     const page = pageRequestOf(query);
     const { rows, total } = await this.listFiscalYearClosings.execute(page, await this.companyScope.filterFor(req.user, companyId));
     return listResponse(rows.map(toPublicFiscalYearClosing), total, page);
+  }
+
+  @Get("fiscal-year-closings/preview")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE, PERMISSION.ACCOUNTING_CLOSE_YEAR)
+  async fiscalYearPreview(@Query("year") year: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const y = Number(year);
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) throw new BadRequestException("السنة مش صحيحة");
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    return this.fiscalYear.preview(company, y);
+  }
+
+  @Post("fiscal-year-closings/:year/reopen")
+  @RequirePermission(PERMISSION.ACCOUNTING_CLOSE_YEAR)
+  async reopenFiscalYear(@Param("year") year: string, @Body() dto: ReopenFiscalYearDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const y = Number(year);
+    if (!Number.isInteger(y)) throw new BadRequestException("السنة مش صحيحة");
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.fiscalYear.reopen(company, y, req.user.id, dto.reason.trim());
   }
 
   @Post("fiscal-year-closings")

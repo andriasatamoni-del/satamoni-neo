@@ -5,6 +5,7 @@ export interface FiscalYearClosingRepositoryPort {
   save(closing: FiscalYearClosing): Promise<void>;
   findByYear(companyId: string, year: number): Promise<FiscalYearClosing | null>;
   list(): Promise<FiscalYearClosing[]>;
+  remove(companyId: string, year: number): Promise<void>;
   listPage(page?: PageRequest, companyId?: string | null): Promise<{ rows: FiscalYearClosing[]; total: number }>;
 }
 

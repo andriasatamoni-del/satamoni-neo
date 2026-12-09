@@ -1,10 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { DATABASE, type Database } from "../../../../shared/database/database.token";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
 import { computeAccountBalance } from "../../domain/accounting-reports";
 import type { AccountType } from "../../domain/account.aggregate";
 import { accounts, journalEntries, journalEntryLines } from "../../infrastructure/persistence/accounting.tables";
+import { notYearEndClosing } from "../../infrastructure/persistence/closing-entries";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const pct = (part: number, whole: number) => (whole > 0 ? round2((part / whole) * 100) : null);
@@ -71,7 +72,7 @@ export class BranchProfitabilityService {
         and(
           inArray(journalEntries.status, ["POSTED", "REVERSED"]),
           eq(journalEntries.company_id, companyId),
-          ne(journalEntries.source_type, "year_end_closing"),
+          notYearEndClosing(),
           gte(journalEntries.entry_date, from),
           lte(journalEntries.entry_date, to),
           inArray(accounts.account_type, ["REVENUE", "COGS", "EXPENSE"])

@@ -18,6 +18,7 @@ import { PostingAccountsPanel } from "./accounting/PostingAccountsPanel";
 import { CompanySettingsPanel } from "./accounting/CompanySettingsPanel";
 import { BalanceTransferPanel } from "./accounting/BalanceTransferPanel";
 import { WalletReconciliationPanel } from "./accounting/WalletReconciliationPanel";
+import { FiscalYearClosePanel } from "./accounting/FiscalYearClosePanel";
 import { ChartOfAccountsTree, type ChartAccount } from "./accounting/ChartOfAccountsTree";
 
 type Account = ChartAccount;
@@ -94,10 +95,6 @@ export function AccountingPage() {
     queryKey: ["accounting", "periods", closeYear],
     queryFn: () => apiRequest<AccountingPeriod[]>(`/accounting/periods?year=${closeYear}`),
   });
-  const fiscalYearClosingsQuery = useQuery({
-    queryKey: ["accounting", "fiscal-year-closings", companyId],
-    queryFn: () => apiRequest<FiscalYearClosing[]>(withCompany("/accounting/fiscal-year-closings", companyId)),
-  });
   const fiscalYearClosingsList = useListState([] as const, { prefix: "fiscalYearClosings." });
   const fiscalYearClosingsPageQuery = usePaginatedQuery<FiscalYearClosing>(["accounting", "fiscal-year-closings"], "/accounting/fiscal-year-closings", { ...fiscalYearClosingsList.params, companyId });
   const [closeError, setCloseError] = useState<string | null>(null);
@@ -111,19 +108,7 @@ export function AccountingPage() {
     onError: (err) => setCloseError(err instanceof ApiError ? err.message : "حصل خطأ غير متوقع"),
   });
 
-  const closeFiscalYearMutation = useMutation({
-    mutationFn: () => apiRequest("/accounting/fiscal-year-closings", { method: "POST", body: { year: closeYear, companyId: companyId ?? undefined } }),
-    onSuccess: () => {
-      setCloseError(null);
-      queryClient.invalidateQueries({ queryKey: ["accounting", "fiscal-year-closings"] });
-      queryClient.invalidateQueries({ queryKey: ["accounting", "journal-entries"] });
-    },
-    onError: (err) => setCloseError(err instanceof ApiError ? err.message : "حصل خطأ غير متوقع"),
-  });
-
   const periodsByMonth = new Map((periodsQuery.data ?? []).map((p) => [p.month, p]));
-  const allMonthsClosed = Array.from({ length: 12 }, (_, i) => i + 1).every((m) => periodsByMonth.get(m)?.status === "CLOSED");
-  const yearAlreadyClosed = (fiscalYearClosingsQuery.data ?? []).some((c) => c.year === closeYear);
 
   function accountLabel(id: string): string {
     const account = accountsQuery.data?.find((a) => a.id === id);
@@ -303,17 +288,10 @@ export function AccountingPage() {
           </div>
 
           <div className="border-t border-slate-100 pt-4">
-            {yearAlreadyClosed ? (
-              <p className="text-sm font-semibold text-emerald-700">
-                سنة {closeYear} مقفولة بالفعل - صافي الربح: {fiscalYearClosingsQuery.data?.find((c) => c.year === closeYear)?.netIncome}ج
-              </p>
-            ) : canCloseYear && !isGroupView && (
-              <>
-                <Button onClick={() => closeFiscalYearMutation.mutate()} disabled={closeFiscalYearMutation.isPending || !allMonthsClosed}>
-                  قفل السنة المالية {closeYear}
-                </Button>
-                {!allMonthsClosed && <p className="mt-2 text-xs text-amber-600">لازم كل شهور السنة تتقفل الأول</p>}
-              </>
+            {isGroupView ? (
+              <p className="text-xs text-slate-500">اختار شركة عشان تشوف معاينة إقفال السنة</p>
+            ) : (
+              <FiscalYearClosePanel year={closeYear} companyId={companyId} canClose={canCloseYear} />
             )}
           </div>
 

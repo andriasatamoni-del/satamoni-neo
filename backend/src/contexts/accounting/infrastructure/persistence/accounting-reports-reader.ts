@@ -12,6 +12,7 @@ import type {
   TrialBalanceRow,
 } from "../../domain/ports/accounting-reports-reader.port";
 import { accounts, journalEntries, journalEntryLines } from "./accounting.tables";
+import { notYearEndClosing } from "./closing-entries";
 
 const IN_LEDGER = inArray(journalEntries.status, ["POSTED", "REVERSED"]);
 
@@ -154,6 +155,7 @@ export class AccountingReportsReader implements AccountingReportsReaderPort {
           gte(journalEntries.entry_date, from),
           lte(journalEntries.entry_date, to),
           inArray(accounts.account_type, ["REVENUE", "COGS", "EXPENSE"]),
+          notYearEndClosing(),
           branchId ? eq(journalEntries.branch_id, branchId) : undefined,
           companyId ? eq(journalEntries.company_id, companyId) : undefined
         )

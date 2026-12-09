@@ -134,3 +134,21 @@ export class InvalidParentAccountError extends DomainError {
     super(reason);
   }
 }
+
+export class FiscalYearNotClosedError extends ConflictDomainError {
+  constructor(year: number) {
+    super(`سنة ${year} مش مقفولة`);
+  }
+}
+
+export class FiscalYearReopenBlockedError extends ConflictDomainError {
+  constructor(year: number, laterYear: number) {
+    super(`مينفعش تفتح سنة ${year} وسنة ${laterYear} بعدها مقفولة - افتح ${laterYear} الأول`);
+  }
+}
+
+export class YearEndClosingReverseError extends ConflictDomainError {
+  constructor() {
+    super("قيد إقفال السنة مايتعكسش من هنا - استخدم «إعادة فتح السنة» من شاشة إقفال السنة");
+  }
+}

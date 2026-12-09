@@ -32,6 +32,10 @@ export class FiscalYearClosingRepository implements FiscalYearClosingRepositoryP
     return row ? this.toDomain(row) : null;
   }
 
+  async remove(companyId: string, year: number): Promise<void> {
+    await this.db.delete(fiscalYearClosings).where(and(eq(fiscalYearClosings.company_id, companyId), eq(fiscalYearClosings.year, year)));
+  }
+
   async list(): Promise<FiscalYearClosing[]> {
     return (await this.listPage()).rows;
   }
