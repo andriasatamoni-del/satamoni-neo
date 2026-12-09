@@ -23,7 +23,6 @@ const PAYMENT_WEIGHTS: { kind: "cash" | "card_or_wallet"; namePart: string; weig
   { kind: "cash", namePart: "نقد", weight: 55 },
   { kind: "card_or_wallet", namePart: "فيزا", weight: 20 },
   { kind: "card_or_wallet", namePart: "إنستاباي", weight: 12 },
-  { kind: "card_or_wallet", namePart: "فودافون", weight: 8 },
   { kind: "card_or_wallet", namePart: "أورانج", weight: 5 },
 ];
 const DRAWER_EXPENSES = [

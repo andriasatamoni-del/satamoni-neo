@@ -8,7 +8,7 @@ describe("توزيع قيد البيع حسب القناة وطريقة الدف
     expect(saleReceivingRole({ source: "pos", paymentKind: "card_or_wallet", settlementChannel: "instapay" })).toBe(POSTING_ROLE.INSTAPAY);
     expect(saleReceivingRole({ source: "website", paymentKind: "card_or_wallet", settlementChannel: "orange_cash" })).toBe(POSTING_ROLE.ORANGE_CASH);
     expect(saleReceivingRole({ source: "pos", paymentKind: "card_or_wallet", settlementChannel: "visa_pos" })).toBe(POSTING_ROLE.CARD_IN_TRANSIT);
-    expect(saleReceivingRole({ source: "pos", paymentKind: "card_or_wallet", settlementChannel: "vodafone_cash" })).toBe(POSTING_ROLE.CASH);
+    expect(saleReceivingRole({ source: "pos", paymentKind: "card_or_wallet", settlementChannel: null })).toBe(POSTING_ROLE.CASH);
     expect(saleReceivingRole({ source: "talabat", paymentKind: "cash", settlementChannel: null })).toBe(POSTING_ROLE.TALABAT_RECEIVABLE);
   });
 
