@@ -49,6 +49,8 @@ import { CompanyScopeService } from "../../companies/application/company-scope.s
 import { PostingAccountsService } from "../application/services/posting-accounts.service";
 import { BalanceTransferService } from "../application/services/balance-transfer.service";
 import { ExecuteBalanceTransferDto } from "./dto/balance-transfer.dto";
+import { WALLET_CHANNELS, WalletReconciliationService, type WalletChannel } from "../application/services/wallet-reconciliation.service";
+import { WalletTransferDto } from "./dto/wallet-reconciliation.dto";
 import { SetPostingAccountDto, ClearPostingAccountDto, ApplyPostingDefaultsDto } from "./dto/posting-account.dto";
 
 type AuthedRequest = Request & { user: AuthenticatedUser };
@@ -75,6 +77,7 @@ export class AccountingController {
     private readonly companyScope: CompanyScopeService,
     private readonly postingAccounts: PostingAccountsService,
     private readonly balanceTransfer: BalanceTransferService,
+    private readonly walletReconciliation: WalletReconciliationService,
     private readonly updateAccount: UpdateAccountHandler,
     private readonly getBalanceSheet: GetBalanceSheetHandler
   ) {}
@@ -234,6 +237,43 @@ export class AccountingController {
   @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
   async readiness(@Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
     return this.repairService.readiness(await this.companyScope.filterFor(req.user, companyId));
+  }
+
+  @Get("wallet-reconciliation")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async walletReconciliationReport(
+    @Query("companyId") companyId: string | undefined,
+    @Query("channel") channel: string | undefined,
+    @Query("from") from: string | undefined,
+    @Query("to") to: string | undefined,
+    @Req() req: AuthedRequest
+  ) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    if (!WALLET_CHANNELS.includes(channel as WalletChannel)) throw new BadRequestException("القناة لازم تكون instapay أو orange_cash");
+    const isDate = (d: string | undefined): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
+    const today = businessDateString();
+    const toDate = isDate(to) ? to : today;
+    const fromDate = isDate(from) ? from : `${toDate.slice(0, 8)}01`;
+    if (fromDate > toDate) throw new BadRequestException("تاريخ البداية بعد تاريخ النهاية");
+    return this.walletReconciliation.report(company, channel as WalletChannel, fromDate, toDate);
+  }
+
+  @Post("wallet-transfers")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async walletTransfer(@Body() dto: WalletTransferDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.walletReconciliation.transfer({
+      companyId: company,
+      channel: dto.channel,
+      entryDate: utcMidnight(dto.entryDate.slice(0, 10)),
+      amount: dto.amount,
+      fee: dto.fee ?? 0,
+      toAccountId: dto.toAccountId,
+      reference: dto.reference?.trim() || null,
+      by: req.user.id,
+    });
   }
 
   @Get("balance-transfer/preview")

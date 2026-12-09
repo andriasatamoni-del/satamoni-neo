@@ -155,5 +155,15 @@ describe("Orders -> EventBus -> Accounting (قيد بيع تلقائي)", () => 
     expect(Number(line(discountsId).debit)).toBe(25);
     expect(Number(line(takeawayId).credit)).toBe(225);
     expect(line(cashAccountId)).toBeUndefined();
+
+    // مطابقة المحفظة: تحصيل الطلب على إنستاباي ظاهر في البرنامج ومترحّل على نفس الحساب (من غير فرق)
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(new Date());
+    const rec = await request(app.getHttpServer()).get(`/accounting/wallet-reconciliation?companyId=${companyId}&channel=instapay&from=${today}&to=${today}`).set(auth);
+    expect(rec.status).toBe(200);
+    expect(rec.body.account.id).toBe(instapayId);
+    expect(rec.body.system).toEqual({ count: 1, total: 200, unmatchedCount: 1, unmatchedTotal: 200 });
+    expect(rec.body.ledger.salesDebits).toBe(200);
+    expect(rec.body.postingGap).toBe(0);
+    expect(rec.body.statementGap).toBe(200);
   });
 });
