@@ -29,6 +29,10 @@ export const POSTING_ROLE = {
   VAT_PAYABLE: "vat_payable",
   PURCHASE_DISCOUNTS: "purchase_discounts",
   INTERCOMPANY_PAYABLE: "intercompany_payable",
+  ACCUMULATED_DEPRECIATION: "accumulated_depreciation",
+  DEPRECIATION_EXPENSE: "depreciation_expense",
+  ASSET_DISPOSAL_GAIN: "asset_disposal_gain",
+  ASSET_DISPOSAL_LOSS: "asset_disposal_loss",
 } as const;
 
 export type PostingRole = (typeof POSTING_ROLE)[keyof typeof POSTING_ROLE];
@@ -71,6 +75,10 @@ export const POSTING_ROLES: readonly PostingRoleDefinition[] = [
   { role: POSTING_ROLE.VAT_PAYABLE, label: "ضريبة القيمة المضافة", legacyCode: null, perBranch: false },
   { role: POSTING_ROLE.PURCHASE_DISCOUNTS, label: "خصم مكتسب", legacyCode: null, perBranch: false },
   { role: POSTING_ROLE.INTERCOMPANY_PAYABLE, label: "مستحق للشركة الشقيقة (فاندا تريد)", legacyCode: null, perBranch: false },
+  { role: POSTING_ROLE.ACCUMULATED_DEPRECIATION, label: "مجمع إهلاك الأصول الثابتة", legacyCode: null, perBranch: false },
+  { role: POSTING_ROLE.DEPRECIATION_EXPENSE, label: "مصروف إهلاك الأصول الثابتة", legacyCode: null, perBranch: false },
+  { role: POSTING_ROLE.ASSET_DISPOSAL_GAIN, label: "أرباح بيع أصول ثابتة", legacyCode: null, perBranch: false },
+  { role: POSTING_ROLE.ASSET_DISPOSAL_LOSS, label: "خسائر بيع واستبعاد أصول ثابتة", legacyCode: null, perBranch: false },
 ];
 
 export function postingRoleDefinition(role: PostingRole): PostingRoleDefinition {

@@ -147,8 +147,38 @@ export class FiscalYearReopenBlockedError extends ConflictDomainError {
   }
 }
 
-export class YearEndClosingReverseError extends ConflictDomainError {
+// قيود ليها سجل مرتبط بيها (إقفال سنة، إهلاك، شراء/استبعاد أصل) - عكسها من زرار العكس العادي هيسيب السجل غلط
+const PROTECTED_SOURCE_HINT: Record<string, string> = {
+  year_end_closing: "قيد إقفال السنة مايتعكسش من هنا - استخدم «إعادة فتح السنة» من شاشة إقفال السنة",
+  depreciation: "قيد الإهلاك مايتعكسش من هنا - استخدم «إلغاء إهلاك الشهر» من شاشة الأصول الثابتة",
+  fixed_asset_acquisition: "قيد شراء الأصل مايتعكسش من هنا - امسح الأصل من شاشة الأصول الثابتة",
+  fixed_asset_disposal: "قيد استبعاد الأصل مايتعكسش من هنا",
+};
+
+export function isProtectedSourceType(sourceType: string): boolean {
+  return sourceType in PROTECTED_SOURCE_HINT;
+}
+
+export class ProtectedEntryReverseError extends ConflictDomainError {
+  constructor(sourceType: string) {
+    super(PROTECTED_SOURCE_HINT[sourceType] ?? "القيد ده مايتعكسش من هنا");
+  }
+}
+
+export class FixedAssetNotFoundError extends DomainError {
   constructor() {
-    super("قيد إقفال السنة مايتعكسش من هنا - استخدم «إعادة فتح السنة» من شاشة إقفال السنة");
+    super("الأصل مش موجود");
+  }
+}
+
+export class FixedAssetError extends DomainError {
+  constructor(reason: string) {
+    super(reason);
+  }
+}
+
+export class FixedAssetConflictError extends ConflictDomainError {
+  constructor(reason: string) {
+    super(reason);
   }
 }

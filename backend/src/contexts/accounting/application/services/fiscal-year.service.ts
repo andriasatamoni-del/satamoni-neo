@@ -94,7 +94,7 @@ export class FiscalYearService {
         entryId: closing.journalEntryId,
         reversedBy: by,
         reason: `إعادة فتح سنة ${year} - ${reason}`,
-        allowYearEndClosing: true,
+        allowProtectedSource: true,
       });
       await this.closings.remove(companyId, year);
       return { year, reversalEntryId: reversal.id };

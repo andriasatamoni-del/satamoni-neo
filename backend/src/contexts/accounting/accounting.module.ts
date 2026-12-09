@@ -20,6 +20,8 @@ import { ReverseJournalEntryHandler } from "./application/commands/reverse-journ
 import { ClosePeriodHandler } from "./application/commands/close-period.handler";
 import { CloseFiscalYearHandler } from "./application/commands/close-fiscal-year.handler";
 import { FiscalYearService } from "./application/services/fiscal-year.service";
+import { FixedAssetsService } from "./application/services/fixed-assets.service";
+import { CashFlowService } from "./application/services/cash-flow.service";
 import { BranchProfitabilityService } from "./application/services/branch-profitability.service";
 import { WalletReconciliationService } from "./application/services/wallet-reconciliation.service";
 import { BalanceTransferService } from "./application/services/balance-transfer.service";
@@ -109,6 +111,8 @@ import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase
     WalletReconciliationService,
     BranchProfitabilityService,
     FiscalYearService,
+    FixedAssetsService,
+    CashFlowService,
     AccountingRepairService,
     ListAccountsHandler,
     ListJournalEntriesHandler,

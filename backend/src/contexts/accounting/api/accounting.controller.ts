@@ -54,6 +54,9 @@ import { WalletTransferDto } from "./dto/wallet-reconciliation.dto";
 import { BranchProfitabilityService } from "../application/services/branch-profitability.service";
 import { FiscalYearService } from "../application/services/fiscal-year.service";
 import { ReopenFiscalYearDto } from "./dto/reopen-fiscal-year.dto";
+import { FixedAssetsService } from "../application/services/fixed-assets.service";
+import { CashFlowService } from "../application/services/cash-flow.service";
+import { DepreciationRunDto, DisposeFixedAssetDto, RegisterFixedAssetDto } from "./dto/fixed-assets.dto";
 import { SetPostingAccountDto, ClearPostingAccountDto, ApplyPostingDefaultsDto } from "./dto/posting-account.dto";
 
 type AuthedRequest = Request & { user: AuthenticatedUser };
@@ -83,6 +86,8 @@ export class AccountingController {
     private readonly walletReconciliation: WalletReconciliationService,
     private readonly branchProfitability: BranchProfitabilityService,
     private readonly fiscalYear: FiscalYearService,
+    private readonly fixedAssets: FixedAssetsService,
+    private readonly cashFlow: CashFlowService,
     private readonly updateAccount: UpdateAccountHandler,
     private readonly getBalanceSheet: GetBalanceSheetHandler
   ) {}
@@ -209,6 +214,95 @@ export class AccountingController {
     const range = resolveReportRange(from, to, DEFAULT_INCOME_STATEMENT_RANGE_DAYS);
     if (range.fromTs > range.toTs) throw new BadRequestException("تاريخ البداية بعد تاريخ النهاية");
     return this.branchProfitability.report(company, range.fromTs, range.toTs, allocation === "revenue" ? "revenue" : "none");
+  }
+
+  @Get("reports/cash-flow")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async cashFlowReport(
+    @Query("from") from: string | undefined,
+    @Query("to") to: string | undefined,
+    @Query("companyId") companyId: string | undefined,
+    @Req() req: AuthedRequest
+  ) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    const range = resolveReportRange(from, to, DEFAULT_INCOME_STATEMENT_RANGE_DAYS);
+    if (range.fromTs > range.toTs) throw new BadRequestException("تاريخ البداية بعد تاريخ النهاية");
+    return this.cashFlow.report(company, range.fromTs, range.toTs);
+  }
+
+  @Get("fixed-assets")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async listFixedAssets(@Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    return this.fixedAssets.list(await this.companyScope.requireOne(req.user, companyId));
+  }
+
+  @Post("fixed-assets")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async registerFixedAsset(@Body() dto: RegisterFixedAssetDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.fixedAssets.register({
+      companyId: company,
+      name: dto.name.trim(),
+      branchId: dto.branchId ?? null,
+      assetAccountId: dto.assetAccountId,
+      acquisitionDate: utcMidnight(dto.acquisitionDate.slice(0, 10)),
+      cost: dto.cost,
+      salvageValue: dto.salvageValue ?? 0,
+      usefulLifeMonths: dto.usefulLifeMonths,
+      depreciationStart: dto.depreciationStart ? utcMidnight(`${dto.depreciationStart.slice(0, 7)}-01`) : null,
+      openingAccumulated: dto.openingAccumulated ?? 0,
+      paymentAccountId: dto.paymentAccountId ?? null,
+      notes: dto.notes?.trim() || null,
+      by: req.user.id,
+    });
+  }
+
+  @Delete("fixed-assets/:id")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async removeFixedAsset(@Param("id") id: string, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    await this.fixedAssets.remove(await this.companyScope.requireOne(req.user, companyId), id, req.user.id);
+    return { ok: true };
+  }
+
+  @Post("fixed-assets/:id/dispose")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async disposeFixedAsset(@Param("id") id: string, @Body() dto: DisposeFixedAssetDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.fixedAssets.dispose({
+      companyId: company,
+      assetId: id,
+      disposalDate: utcMidnight(dto.disposalDate.slice(0, 10)),
+      proceeds: dto.proceeds,
+      proceedsAccountId: dto.proceedsAccountId ?? null,
+      by: req.user.id,
+    });
+  }
+
+  @Get("depreciation/preview")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async depreciationPreview(@Query("period") period: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    if (!period || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new BadRequestException("الشهر لازم يكون بالشكل YYYY-MM");
+    return this.fixedAssets.preview(await this.companyScope.requireOne(req.user, companyId), period);
+  }
+
+  @Post("depreciation/run")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async runDepreciation(@Body() dto: DepreciationRunDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    return this.fixedAssets.run(await this.companyScope.requireOne(req.user, dto.companyId), dto.period, req.user.id);
+  }
+
+  @Post("depreciation/undo")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async undoDepreciation(@Body() dto: DepreciationRunDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    return this.fixedAssets.undo(await this.companyScope.requireOne(req.user, dto.companyId), dto.period, req.user.id);
   }
 
   @Get("reports/balance-sheet")

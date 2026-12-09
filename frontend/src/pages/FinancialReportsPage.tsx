@@ -11,6 +11,7 @@ import { EmptyState, TBody, TD, TH, THead, TR, Table } from "../shared/ui/Table"
 import { can } from "../shared/auth/roles";
 import { PERMISSION } from "../shared/auth/permissions";
 import { BranchProfitabilityTab } from "./accounting/BranchProfitabilityTab";
+import { CashFlowTab } from "./accounting/CashFlowTab";
 
 interface Account {
   id: string;
@@ -114,6 +115,7 @@ const TABS = [
   { key: "income-statement", label: "قائمة الدخل", perm: ACCOUNTING_READ },
   { key: "trial-balance", label: "ميزان المراجعة", perm: ACCOUNTING_READ },
   { key: "balance-sheet", label: "الميزانية", perm: ACCOUNTING_READ },
+  { key: "cash-flow", label: "التدفقات النقدية", perm: ACCOUNTING_READ, companyWideOnly: true },
   { key: "branch-profitability", label: "ربحية الفروع", perm: ACCOUNTING_READ, companyWideOnly: true },
   { key: "general-ledger", label: "دفتر الأستاذ", perm: ACCOUNTING_READ },
   { key: "food-cost", label: "تكلفة الطعام", perm: PERMISSION.REPORTS_VIEW },
@@ -163,6 +165,7 @@ export function FinancialReportsPage() {
       {tab === "income-statement" && <IncomeStatementTab />}
       {tab === "trial-balance" && <TrialBalanceTab />}
       {tab === "balance-sheet" && <BalanceSheetTab />}
+      {tab === "cash-flow" && <CashFlowTab />}
       {tab === "branch-profitability" && <BranchProfitabilityTab />}
       {tab === "general-ledger" && <GeneralLedgerTab accounts={accountsQuery.data ?? []} />}
       {tab === "food-cost" && <FoodCostTab />}

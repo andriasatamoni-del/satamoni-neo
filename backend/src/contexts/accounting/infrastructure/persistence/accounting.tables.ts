@@ -206,3 +206,61 @@ export const companyPostingAccounts = pgTable("company_posting_accounts", {
       name: "company_posting_accounts_updated_by_fkey"
     }),
 ]);
+
+// سجل الأصول الثابتة: كل أصل بحساب الأصل بتاعه (1.2.x) وتكلفته وعمره الإنتاجي بالشهور. الإهلاك قسط ثابت شهري.
+// opening_accumulated = إهلاك متراكم قبل ما الأصل يدخل البرنامج (للأصول اللي موجودة في الأرصدة الافتتاحية).
+export const fixedAssets = pgTable("fixed_assets", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  branch_id: uuid(),
+  name: text().notNull(),
+  asset_account_id: uuid().notNull(),
+  acquisition_date: localDate().notNull(),
+  cost: numeric().notNull().$type<number>(),
+  salvage_value: numeric().default('0').notNull().$type<number>(),
+  useful_life_months: integer().notNull(),
+  opening_accumulated: numeric().default('0').notNull().$type<number>(),
+  depreciation_start: localDate().notNull(),
+  status: text().default('ACTIVE').notNull(),
+  acquisition_entry_id: uuid(),
+  disposed_at: localDate(),
+  disposal_proceeds: numeric().$type<number>(),
+  disposal_entry_id: uuid(),
+  notes: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_fixed_assets_company").using("btree", table.company_id.asc().nullsLast()),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "fixed_assets_company_id_fkey" }),
+  foreignKey({ columns: [table.branch_id], foreignColumns: [branches.id], name: "fixed_assets_branch_id_fkey" }),
+  foreignKey({ columns: [table.asset_account_id], foreignColumns: [accounts.id], name: "fixed_assets_asset_account_id_fkey" }),
+  foreignKey({ columns: [table.acquisition_entry_id], foreignColumns: [journalEntries.id], name: "fixed_assets_acquisition_entry_id_fkey" }),
+  foreignKey({ columns: [table.disposal_entry_id], foreignColumns: [journalEntries.id], name: "fixed_assets_disposal_entry_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "fixed_assets_created_by_fkey" }),
+  check("fixed_assets_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'DISPOSED'::text])`),
+  check("fixed_assets_cost_check", sql`cost > (0)::numeric`),
+  check("fixed_assets_salvage_check", sql`salvage_value >= (0)::numeric AND salvage_value < cost`),
+  check("fixed_assets_life_check", sql`useful_life_months > 0`),
+  check("fixed_assets_opening_check", sql`opening_accumulated >= (0)::numeric AND opening_accumulated <= cost - salvage_value`),
+]);
+
+// قسط الإهلاك اللي اترحّل لكل أصل في كل شهر. months > 1 لما أصل اتسجّل متأخر واتحسبله الشهور اللي فاتت مرة واحدة.
+export const fixedAssetDepreciation = pgTable("fixed_asset_depreciation", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  asset_id: uuid().notNull(),
+  company_id: uuid().notNull(),
+  period: text().notNull(),
+  months: integer().default(1).notNull(),
+  amount: numeric().notNull().$type<number>(),
+  journal_entry_id: uuid().notNull(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("fixed_asset_depreciation_asset_period_key").using("btree", table.asset_id.asc().nullsLast(), table.period.asc().nullsLast()),
+  index("idx_fixed_asset_depreciation_company_period").using("btree", table.company_id.asc().nullsLast(), table.period.asc().nullsLast()),
+  foreignKey({ columns: [table.asset_id], foreignColumns: [fixedAssets.id], name: "fixed_asset_depreciation_asset_id_fkey" }).onDelete("cascade"),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "fixed_asset_depreciation_company_id_fkey" }),
+  foreignKey({ columns: [table.journal_entry_id], foreignColumns: [journalEntries.id], name: "fixed_asset_depreciation_journal_entry_id_fkey" }),
+  check("fixed_asset_depreciation_period_check", sql`period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+  check("fixed_asset_depreciation_amount_check", sql`amount > (0)::numeric`),
+  check("fixed_asset_depreciation_months_check", sql`months > 0`),
+]);
