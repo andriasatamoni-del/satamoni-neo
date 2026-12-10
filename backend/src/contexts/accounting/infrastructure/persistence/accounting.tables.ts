@@ -329,3 +329,191 @@ export const vatDocuments = pgTable("vat_documents", {
   check("vat_documents_period_check", sql`period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
   check("vat_documents_amounts_check", sql`vat_amount > (0)::numeric AND net_amount >= (0)::numeric`),
 ]);
+
+// قيود متكررة (إيجار، كهربا، اشتراكات...): قالب بحساب مدين وحساب دائن ومبلغ، بيتولّد منه قيد كل شهر.
+export const recurringEntries = pgTable("recurring_entries", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  name: text().notNull(),
+  branch_id: uuid(),
+  debit_account_id: uuid().notNull(),
+  credit_account_id: uuid().notNull(),
+  amount: numeric().notNull().$type<number>(),
+  /** المبلغ بيتغير كل شهر (زي الكهربا) - بيتكتب وقت الترحيل */
+  variable_amount: boolean().default(false).notNull(),
+  day_of_month: integer().default(1).notNull(),
+  start_period: text().notNull(),
+  end_period: text(),
+  is_active: boolean().default(true).notNull(),
+  notes: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updated_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_recurring_entries_company").using("btree", table.company_id.asc().nullsLast()),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "recurring_entries_company_id_fkey" }),
+  foreignKey({ columns: [table.branch_id], foreignColumns: [branches.id], name: "recurring_entries_branch_id_fkey" }),
+  foreignKey({ columns: [table.debit_account_id], foreignColumns: [accounts.id], name: "recurring_entries_debit_account_id_fkey" }),
+  foreignKey({ columns: [table.credit_account_id], foreignColumns: [accounts.id], name: "recurring_entries_credit_account_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "recurring_entries_created_by_fkey" }),
+  check("recurring_entries_amount_check", sql`amount >= (0)::numeric`),
+  check("recurring_entries_day_check", sql`day_of_month between 1 and 28`),
+  check("recurring_entries_period_check", sql`start_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' AND (end_period IS NULL OR (end_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$' AND end_period >= start_period))`),
+  check("recurring_entries_accounts_check", sql`debit_account_id <> credit_account_id`),
+]);
+
+export const recurringEntryRuns = pgTable("recurring_entry_runs", {
+  id: uuid().primaryKey().notNull(),
+  recurring_id: uuid().notNull(),
+  company_id: uuid().notNull(),
+  period: text().notNull(),
+  amount: numeric().notNull().$type<number>(),
+  journal_entry_id: uuid().notNull(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("recurring_entry_runs_period_key").using("btree", table.recurring_id.asc().nullsLast(), table.period.asc().nullsLast()),
+  foreignKey({ columns: [table.recurring_id], foreignColumns: [recurringEntries.id], name: "recurring_entry_runs_recurring_id_fkey" }),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "recurring_entry_runs_company_id_fkey" }),
+  foreignKey({ columns: [table.journal_entry_id], foreignColumns: [journalEntries.id], name: "recurring_entry_runs_journal_entry_id_fkey" }),
+  check("recurring_entry_runs_amount_check", sql`amount > (0)::numeric`),
+]);
+
+// العُهد: فلوس مع شخص (مدير فرع/مشتريات) بيصرف منها ويسوّيها بفواتير أو يرجّع الباقي.
+export const custodyHolders = pgTable("custody_holders", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  name: text().notNull(),
+  branch_id: uuid(),
+  /** حساب العهدة في الدليل (مثلا 1.1.7.2 عهدة مديري الفروع) */
+  account_id: uuid().notNull(),
+  is_active: boolean().default(true).notNull(),
+  notes: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "custody_holders_company_id_fkey" }),
+  foreignKey({ columns: [table.branch_id], foreignColumns: [branches.id], name: "custody_holders_branch_id_fkey" }),
+  foreignKey({ columns: [table.account_id], foreignColumns: [accounts.id], name: "custody_holders_account_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "custody_holders_created_by_fkey" }),
+]);
+
+export const custodyTransactions = pgTable("custody_transactions", {
+  id: uuid().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  holder_id: uuid().notNull(),
+  kind: text().notNull(),
+  tx_date: localDate().notNull(),
+  amount: numeric().notNull().$type<number>(),
+  /** الخزنة/البنك في الصرف والرد */
+  cash_account_id: uuid(),
+  description: text(),
+  journal_entry_id: uuid().notNull(),
+  status: text().default('ACTIVE').notNull(),
+  voided_by: uuid(),
+  voided_at: timestamp({ withTimezone: true, mode: "date" }),
+  void_reason: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_custody_transactions_holder").using("btree", table.holder_id.asc().nullsLast(), table.tx_date.asc().nullsLast()),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "custody_transactions_company_id_fkey" }),
+  foreignKey({ columns: [table.holder_id], foreignColumns: [custodyHolders.id], name: "custody_transactions_holder_id_fkey" }),
+  foreignKey({ columns: [table.cash_account_id], foreignColumns: [accounts.id], name: "custody_transactions_cash_account_id_fkey" }),
+  foreignKey({ columns: [table.journal_entry_id], foreignColumns: [journalEntries.id], name: "custody_transactions_journal_entry_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "custody_transactions_created_by_fkey" }),
+  foreignKey({ columns: [table.voided_by], foreignColumns: [users.id], name: "custody_transactions_voided_by_fkey" }),
+  check("custody_transactions_kind_check", sql`kind = ANY (ARRAY['ISSUE'::text, 'SETTLE'::text, 'RETURN'::text])`),
+  check("custody_transactions_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'VOIDED'::text])`),
+  check("custody_transactions_amount_check", sql`amount > (0)::numeric`),
+]);
+
+// تسوية البنك: سطور كشف الحساب (موجب = إيداع، سالب = سحب) ومطابقتها مع سطور القيود على حساب البنك.
+export const bankStatementLines = pgTable("bank_statement_lines", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  account_id: uuid().notNull(),
+  line_date: localDate().notNull(),
+  description: text(),
+  reference: text(),
+  amount: numeric().notNull().$type<number>(),
+  matched_journal_line_id: uuid(),
+  /** AUTO | MANUAL | POSTED (اتعمل له قيد من الكشف) */
+  match_kind: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_bank_statement_lines_account_date").using("btree", table.account_id.asc().nullsLast(), table.line_date.asc().nullsLast()),
+  uniqueIndex("bank_statement_lines_matched_line_key").using("btree", table.matched_journal_line_id.asc().nullsLast()).where(sql`matched_journal_line_id IS NOT NULL`),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "bank_statement_lines_company_id_fkey" }),
+  foreignKey({ columns: [table.account_id], foreignColumns: [accounts.id], name: "bank_statement_lines_account_id_fkey" }),
+  foreignKey({ columns: [table.matched_journal_line_id], foreignColumns: [journalEntryLines.id], name: "bank_statement_lines_matched_journal_line_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "bank_statement_lines_created_by_fkey" }),
+  check("bank_statement_lines_amount_check", sql`amount <> (0)::numeric`),
+  check("bank_statement_lines_match_kind_check", sql`match_kind IS NULL OR match_kind = ANY (ARRAY['AUTO'::text, 'MANUAL'::text, 'POSTED'::text])`),
+]);
+
+export const bankStatementBalances = pgTable("bank_statement_balances", {
+  company_id: uuid().notNull(),
+  account_id: uuid().notNull(),
+  period: text().notNull(),
+  closing_balance: numeric().notNull().$type<number>(),
+  updated_by: uuid(),
+  updated_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.account_id, table.period], name: "bank_statement_balances_pkey" }),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "bank_statement_balances_company_id_fkey" }),
+  foreignKey({ columns: [table.account_id], foreignColumns: [accounts.id], name: "bank_statement_balances_account_id_fkey" }),
+  foreignKey({ columns: [table.updated_by], foreignColumns: [users.id], name: "bank_statement_balances_updated_by_fkey" }),
+  check("bank_statement_balances_period_check", sql`period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+]);
+
+// مصروفات مقدمة (اتدفعت قدام وبتتوزع على الشهور) ومستحقة (بتتحمّل كل شهر وتتدفع بعدين).
+export const amortizationSchedules = pgTable("amortization_schedules", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  kind: text().notNull(),
+  name: text().notNull(),
+  branch_id: uuid(),
+  expense_account_id: uuid().notNull(),
+  /** مقدم: حساب المصروفات المقدمة (أصل). مستحق: حساب المصروفات المستحقة (خصم) */
+  balance_account_id: uuid().notNull(),
+  total_amount: numeric().notNull().$type<number>(),
+  start_period: text().notNull(),
+  months: integer().notNull(),
+  payment_entry_id: uuid(),
+  settlement_entry_id: uuid(),
+  status: text().default('ACTIVE').notNull(),
+  notes: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_amortization_schedules_company").using("btree", table.company_id.asc().nullsLast()),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "amortization_schedules_company_id_fkey" }),
+  foreignKey({ columns: [table.branch_id], foreignColumns: [branches.id], name: "amortization_schedules_branch_id_fkey" }),
+  foreignKey({ columns: [table.expense_account_id], foreignColumns: [accounts.id], name: "amortization_schedules_expense_account_id_fkey" }),
+  foreignKey({ columns: [table.balance_account_id], foreignColumns: [accounts.id], name: "amortization_schedules_balance_account_id_fkey" }),
+  foreignKey({ columns: [table.payment_entry_id], foreignColumns: [journalEntries.id], name: "amortization_schedules_payment_entry_id_fkey" }),
+  foreignKey({ columns: [table.settlement_entry_id], foreignColumns: [journalEntries.id], name: "amortization_schedules_settlement_entry_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "amortization_schedules_created_by_fkey" }),
+  check("amortization_schedules_kind_check", sql`kind = ANY (ARRAY['PREPAID'::text, 'ACCRUED'::text])`),
+  check("amortization_schedules_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'SETTLED'::text, 'CANCELLED'::text])`),
+  check("amortization_schedules_amount_check", sql`total_amount > (0)::numeric AND months between 1 and 120`),
+  check("amortization_schedules_period_check", sql`start_period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+]);
+
+export const amortizationRuns = pgTable("amortization_runs", {
+  id: uuid().primaryKey().notNull(),
+  schedule_id: uuid().notNull(),
+  company_id: uuid().notNull(),
+  period: text().notNull(),
+  amount: numeric().notNull().$type<number>(),
+  journal_entry_id: uuid().notNull(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("amortization_runs_period_key").using("btree", table.schedule_id.asc().nullsLast(), table.period.asc().nullsLast()),
+  foreignKey({ columns: [table.schedule_id], foreignColumns: [amortizationSchedules.id], name: "amortization_runs_schedule_id_fkey" }),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "amortization_runs_company_id_fkey" }),
+  foreignKey({ columns: [table.journal_entry_id], foreignColumns: [journalEntries.id], name: "amortization_runs_journal_entry_id_fkey" }),
+  check("amortization_runs_amount_check", sql`amount > (0)::numeric`),
+]);

@@ -25,6 +25,11 @@ import { CashFlowService } from "./application/services/cash-flow.service";
 import { SupplierAgingService } from "./application/services/supplier-aging.service";
 import { BudgetService } from "./application/services/budget.service";
 import { VatService } from "./application/services/vat.service";
+import { RecurringEntriesService } from "./application/services/recurring-entries.service";
+import { CustodyService } from "./application/services/custody.service";
+import { BankReconciliationService } from "./application/services/bank-reconciliation.service";
+import { AmortizationService } from "./application/services/amortization.service";
+import { MonthEndController } from "./api/month-end.controller";
 import { BranchProfitabilityService } from "./application/services/branch-profitability.service";
 import { WalletReconciliationService } from "./application/services/wallet-reconciliation.service";
 import { BalanceTransferService } from "./application/services/balance-transfer.service";
@@ -76,7 +81,7 @@ import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase
 
 @Module({
   imports: [IdentityAccessModule, CompaniesModule],
-  controllers: [AccountingController],
+  controllers: [AccountingController, MonthEndController],
   providers: [
     { provide: ACCOUNT_REPOSITORY, useClass: AccountRepository },
     { provide: JOURNAL_ENTRY_REPOSITORY, useClass: JournalEntryRepository },
@@ -119,6 +124,10 @@ import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase
     SupplierAgingService,
     BudgetService,
     VatService,
+    RecurringEntriesService,
+    CustodyService,
+    BankReconciliationService,
+    AmortizationService,
     AccountingRepairService,
     ListAccountsHandler,
     ListJournalEntriesHandler,

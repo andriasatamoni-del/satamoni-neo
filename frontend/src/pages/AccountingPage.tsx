@@ -21,6 +21,10 @@ import { WalletReconciliationPanel } from "./accounting/WalletReconciliationPane
 import { FiscalYearClosePanel } from "./accounting/FiscalYearClosePanel";
 import { FixedAssetsPanel } from "./accounting/FixedAssetsPanel";
 import { VatPanel } from "./accounting/VatPanel";
+import { RecurringEntriesPanel } from "./accounting/RecurringEntriesPanel";
+import { CustodyPanel } from "./accounting/CustodyPanel";
+import { BankReconciliationPanel } from "./accounting/BankReconciliationPanel";
+import { AmortizationPanel } from "./accounting/AmortizationPanel";
 import { ChartOfAccountsTree, type ChartAccount } from "./accounting/ChartOfAccountsTree";
 
 type Account = ChartAccount;
@@ -147,6 +151,10 @@ export function AccountingPage() {
       {!isGroupView && companyId && <WalletReconciliationPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
       {!isGroupView && companyId && <FixedAssetsPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
       {!isGroupView && companyId && <VatPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
+      {!isGroupView && companyId && <RecurringEntriesPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
+      {!isGroupView && companyId && <CustodyPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
+      {!isGroupView && companyId && <BankReconciliationPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
+      {!isGroupView && companyId && <AmortizationPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
 
       {canCreateEntry && !isGroupView && (
         <Card className="mb-6">
