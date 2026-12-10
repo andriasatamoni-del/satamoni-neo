@@ -264,3 +264,68 @@ export const fixedAssetDepreciation = pgTable("fixed_asset_depreciation", {
   check("fixed_asset_depreciation_amount_check", sql`amount > (0)::numeric`),
   check("fixed_asset_depreciation_months_check", sql`months > 0`),
 ]);
+
+// الموازنة التقديرية: مبلغ شهري لكل حساب إيراد/تكلفة/مصروف. branch_id = null يعني موازنة عامة على مستوى الشركة.
+export const budgetLines = pgTable("budget_lines", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  year: integer().notNull(),
+  month: integer().notNull(),
+  branch_id: uuid(),
+  account_id: uuid().notNull(),
+  amount: numeric().notNull().$type<number>(),
+  updated_by: uuid(),
+  updated_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("budget_lines_scope_key").using(
+    "btree",
+    table.company_id.asc().nullsLast(),
+    table.year.asc().nullsLast(),
+    sql`coalesce(${table.branch_id}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+    table.account_id.asc().nullsLast(),
+    table.month.asc().nullsLast()
+  ),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "budget_lines_company_id_fkey" }),
+  foreignKey({ columns: [table.branch_id], foreignColumns: [branches.id], name: "budget_lines_branch_id_fkey" }),
+  foreignKey({ columns: [table.account_id], foreignColumns: [accounts.id], name: "budget_lines_account_id_fkey" }),
+  foreignKey({ columns: [table.updated_by], foreignColumns: [users.id], name: "budget_lines_updated_by_fkey" }),
+  check("budget_lines_month_check", sql`month between 1 and 12`),
+  check("budget_lines_year_check", sql`year between 2000 and 2100`),
+]);
+
+// مستندات ضريبة القيمة المضافة: فواتير بيع ضريبية (مش كل الأوردرات)، فواتير شراء عليها ضريبة، وسداد الضريبة.
+export const vatDocuments = pgTable("vat_documents", {
+  id: uuid().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  branch_id: uuid(),
+  kind: text().notNull(),
+  doc_date: localDate().notNull(),
+  period: text().notNull(),
+  document_number: text(),
+  party_name: text(),
+  supplier_id: uuid(),
+  net_amount: numeric().default('0').notNull().$type<number>(),
+  vat_amount: numeric().notNull().$type<number>(),
+  rate: numeric().$type<number>(),
+  counter_account_id: uuid().notNull(),
+  journal_entry_id: uuid().notNull(),
+  status: text().default('ACTIVE').notNull(),
+  voided_by: uuid(),
+  voided_at: timestamp({ withTimezone: true, mode: "date" }),
+  void_reason: text(),
+  notes: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_vat_documents_company_period").using("btree", table.company_id.asc().nullsLast(), table.period.asc().nullsLast()),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "vat_documents_company_id_fkey" }),
+  foreignKey({ columns: [table.branch_id], foreignColumns: [branches.id], name: "vat_documents_branch_id_fkey" }),
+  foreignKey({ columns: [table.counter_account_id], foreignColumns: [accounts.id], name: "vat_documents_counter_account_id_fkey" }),
+  foreignKey({ columns: [table.journal_entry_id], foreignColumns: [journalEntries.id], name: "vat_documents_journal_entry_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "vat_documents_created_by_fkey" }),
+  foreignKey({ columns: [table.voided_by], foreignColumns: [users.id], name: "vat_documents_voided_by_fkey" }),
+  check("vat_documents_kind_check", sql`kind = ANY (ARRAY['SALE'::text, 'PURCHASE'::text, 'PAYMENT'::text])`),
+  check("vat_documents_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'VOIDED'::text])`),
+  check("vat_documents_period_check", sql`period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+  check("vat_documents_amounts_check", sql`vat_amount > (0)::numeric AND net_amount >= (0)::numeric`),
+]);

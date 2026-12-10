@@ -65,7 +65,7 @@ describe("Drizzle baseline adoption", () => {
   test("a fresh database runs the baseline and every later migration: schema, triggers and seed rows", async () => {
     await runMigrations(withDatabase(serverUrl, names.fresh));
     const pool = open(names.fresh);
-    expect(Number(await scalar(pool, "SELECT count(*) AS v FROM pg_tables WHERE schemaname = 'public'"))).toBe(101);
+    expect(Number(await scalar(pool, "SELECT count(*) AS v FROM pg_tables WHERE schemaname = 'public'"))).toBe(103);
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM pg_trigger WHERE NOT tgisinternal"))).toBe(11);
     expect(await scalar(pool, "SELECT string_agg(code, ',' ORDER BY code) AS v FROM companies")).toBe("satamoni,vanda_trade");
     expect(Number(await scalar(pool, "SELECT count(*) AS v FROM accounts WHERE company_id = '00000000-0000-4000-8000-00000000c002'"))).toBe(124);

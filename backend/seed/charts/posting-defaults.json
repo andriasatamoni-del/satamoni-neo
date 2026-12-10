@@ -40,6 +40,7 @@
     { "role": "employee_advances", "auto": true, "code": "1.1.7.1" },
     { "role": "accrued_expenses", "auto": true, "code": "2.1.4" },
     { "role": "vat_payable", "auto": true, "code": "2.1.5" },
+    { "role": "vat_input", "auto": true, "code": "2.1.5" },
     { "role": "purchase_discounts", "auto": true, "code": "4.4.1" },
     { "role": "intercompany_payable", "auto": true, "code": "2.1.1.3" },
     { "role": "accumulated_depreciation", "auto": true, "code": "1.2.9" },

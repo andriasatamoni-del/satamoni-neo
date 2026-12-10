@@ -149,6 +149,9 @@ export class FiscalYearReopenBlockedError extends ConflictDomainError {
 
 // قيود ليها سجل مرتبط بيها (إقفال سنة، إهلاك، شراء/استبعاد أصل) - عكسها من زرار العكس العادي هيسيب السجل غلط
 const PROTECTED_SOURCE_HINT: Record<string, string> = {
+  vat_sale: "قيد الضريبة مايتعكسش من هنا - ألغي المستند من شاشة ضريبة القيمة المضافة",
+  vat_purchase: "قيد الضريبة مايتعكسش من هنا - ألغي المستند من شاشة ضريبة القيمة المضافة",
+  vat_payment: "قيد سداد الضريبة مايتعكسش من هنا - ألغيه من شاشة ضريبة القيمة المضافة",
   year_end_closing: "قيد إقفال السنة مايتعكسش من هنا - استخدم «إعادة فتح السنة» من شاشة إقفال السنة",
   depreciation: "قيد الإهلاك مايتعكسش من هنا - استخدم «إلغاء إهلاك الشهر» من شاشة الأصول الثابتة",
   fixed_asset_acquisition: "قيد شراء الأصل مايتعكسش من هنا - امسح الأصل من شاشة الأصول الثابتة",
@@ -178,6 +181,19 @@ export class FixedAssetError extends DomainError {
 }
 
 export class FixedAssetConflictError extends ConflictDomainError {
+  constructor(reason: string) {
+    super(reason);
+  }
+}
+
+/** خطأ إدخال عام في شاشات المحاسبة (الموازنة، الضريبة) */
+export class AccountingInputError extends DomainError {
+  constructor(reason: string) {
+    super(reason);
+  }
+}
+
+export class AccountingConflictError extends ConflictDomainError {
   constructor(reason: string) {
     super(reason);
   }

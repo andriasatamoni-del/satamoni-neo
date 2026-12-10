@@ -56,6 +56,10 @@ import { FiscalYearService } from "../application/services/fiscal-year.service";
 import { ReopenFiscalYearDto } from "./dto/reopen-fiscal-year.dto";
 import { FixedAssetsService } from "../application/services/fixed-assets.service";
 import { CashFlowService } from "../application/services/cash-flow.service";
+import { SupplierAgingService } from "../application/services/supplier-aging.service";
+import { BudgetService } from "../application/services/budget.service";
+import { VatService } from "../application/services/vat.service";
+import { RegisterVatDocumentDto, SaveBudgetDto, VoidVatDocumentDto } from "./dto/budget-vat.dto";
 import { DepreciationRunDto, DisposeFixedAssetDto, RegisterFixedAssetDto } from "./dto/fixed-assets.dto";
 import { SetPostingAccountDto, ClearPostingAccountDto, ApplyPostingDefaultsDto } from "./dto/posting-account.dto";
 
@@ -88,6 +92,9 @@ export class AccountingController {
     private readonly fiscalYear: FiscalYearService,
     private readonly fixedAssets: FixedAssetsService,
     private readonly cashFlow: CashFlowService,
+    private readonly supplierAging: SupplierAgingService,
+    private readonly budget: BudgetService,
+    private readonly vat: VatService,
     private readonly updateAccount: UpdateAccountHandler,
     private readonly getBalanceSheet: GetBalanceSheetHandler
   ) {}
@@ -229,6 +236,84 @@ export class AccountingController {
     const range = resolveReportRange(from, to, DEFAULT_INCOME_STATEMENT_RANGE_DAYS);
     if (range.fromTs > range.toTs) throw new BadRequestException("تاريخ البداية بعد تاريخ النهاية");
     return this.cashFlow.report(company, range.fromTs, range.toTs);
+  }
+
+  @Get("reports/supplier-aging")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async supplierAgingReport(@Query("asOf") asOf: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    if (asOf && !/^\d{4}-\d{2}-\d{2}$/.test(asOf)) throw new BadRequestException("التاريخ لازم يكون بالشكل YYYY-MM-DD");
+    return this.supplierAging.report(await this.companyScope.requireOne(req.user, companyId), asOf ? utcMidnight(asOf) : businessDate());
+  }
+
+  @Get("budget")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async getBudget(@Query("year") year: string | undefined, @Query("branchId") branchId: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    return this.budget.get(await this.companyScope.requireOne(req.user, companyId), parseYear(year), branchId || null);
+  }
+
+  @Put("budget")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async saveBudget(@Body() dto: SaveBudgetDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.budget.save({ companyId: company, year: dto.year, branchId: dto.branchId ?? null, lines: dto.lines, by: req.user.id });
+  }
+
+  @Get("reports/budget-vs-actual")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async budgetVsActual(
+    @Query("year") year: string | undefined,
+    @Query("fromMonth") fromMonth: string | undefined,
+    @Query("toMonth") toMonth: string | undefined,
+    @Query("branchId") branchId: string | undefined,
+    @Query("companyId") companyId: string | undefined,
+    @Req() req: AuthedRequest
+  ) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    return this.budget.vsActual(company, parseYear(year), fromMonth ? Number(fromMonth) : 1, toMonth ? Number(toMonth) : 12, branchId || null);
+  }
+
+  @Get("vat/report")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async vatReport(@Query("from") from: string | undefined, @Query("to") to: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const re = /^\d{4}-(0[1-9]|1[0-2])$/;
+    if (!from || !re.test(from) || (to && !re.test(to))) throw new BadRequestException("الشهر لازم يكون بالشكل YYYY-MM");
+    return this.vat.report(await this.companyScope.requireOne(req.user, companyId), from, to || from);
+  }
+
+  @Post("vat/documents")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async registerVatDocument(@Body() dto: RegisterVatDocumentDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.vat.register({
+      companyId: company,
+      kind: dto.kind,
+      date: utcMidnight(dto.date.slice(0, 10)),
+      period: dto.period ?? null,
+      branchId: dto.branchId ?? null,
+      documentNumber: dto.documentNumber ?? null,
+      partyName: dto.partyName ?? null,
+      supplierId: dto.supplierId ?? null,
+      netAmount: dto.netAmount ?? 0,
+      vatAmount: dto.vatAmount,
+      rate: dto.rate ?? null,
+      counterAccountId: dto.counterAccountId ?? null,
+      notes: dto.notes ?? null,
+      by: req.user.id,
+    });
+  }
+
+  @Post("vat/documents/:id/void")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async voidVatDocument(@Param("id") id: string, @Body() dto: VoidVatDocumentDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    await this.vat.void(await this.companyScope.requireOne(req.user, dto.companyId), id, dto.reason, req.user.id);
+    return { ok: true };
   }
 
   @Get("fixed-assets")
@@ -562,4 +647,10 @@ function toPublicFiscalYearClosing(closing: FiscalYearClosing) {
     journalEntryId: closing.journalEntryId,
     companyId: closing.companyId,
   };
+}
+
+function parseYear(year: string | undefined): number {
+  const y = year ? Number(year) : Number(businessDateString().slice(0, 4));
+  if (!Number.isInteger(y) || y < 2000 || y > 2100) throw new BadRequestException("السنة غلط");
+  return y;
 }

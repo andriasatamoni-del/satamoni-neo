@@ -20,6 +20,7 @@ import { BalanceTransferPanel } from "./accounting/BalanceTransferPanel";
 import { WalletReconciliationPanel } from "./accounting/WalletReconciliationPanel";
 import { FiscalYearClosePanel } from "./accounting/FiscalYearClosePanel";
 import { FixedAssetsPanel } from "./accounting/FixedAssetsPanel";
+import { VatPanel } from "./accounting/VatPanel";
 import { ChartOfAccountsTree, type ChartAccount } from "./accounting/ChartOfAccountsTree";
 
 type Account = ChartAccount;
@@ -145,6 +146,7 @@ export function AccountingPage() {
       {canManage && !isGroupView && companyId && <BalanceTransferPanel companyId={companyId} accounts={accounts} />}
       {!isGroupView && companyId && <WalletReconciliationPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
       {!isGroupView && companyId && <FixedAssetsPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
+      {!isGroupView && companyId && <VatPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
 
       {canCreateEntry && !isGroupView && (
         <Card className="mb-6">

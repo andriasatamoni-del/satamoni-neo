@@ -12,6 +12,8 @@ import { can } from "../shared/auth/roles";
 import { PERMISSION } from "../shared/auth/permissions";
 import { BranchProfitabilityTab } from "./accounting/BranchProfitabilityTab";
 import { CashFlowTab } from "./accounting/CashFlowTab";
+import { SupplierAgingTab } from "./accounting/SupplierAgingTab";
+import { BudgetTab } from "./accounting/BudgetTab";
 
 interface Account {
   id: string;
@@ -117,6 +119,8 @@ const TABS = [
   { key: "balance-sheet", label: "الميزانية", perm: ACCOUNTING_READ },
   { key: "cash-flow", label: "التدفقات النقدية", perm: ACCOUNTING_READ, companyWideOnly: true },
   { key: "branch-profitability", label: "ربحية الفروع", perm: ACCOUNTING_READ, companyWideOnly: true },
+  { key: "supplier-aging", label: "أعمار الموردين", perm: ACCOUNTING_READ, companyWideOnly: true },
+  { key: "budget", label: "الموازنة", perm: ACCOUNTING_READ, companyWideOnly: true },
   { key: "general-ledger", label: "دفتر الأستاذ", perm: ACCOUNTING_READ },
   { key: "food-cost", label: "تكلفة الطعام", perm: PERMISSION.REPORTS_VIEW },
   { key: "branch-health", label: "صحة الفروع", perm: PERMISSION.REPORTS_BRANCH_HEALTH, companyWideOnly: true },
@@ -167,6 +171,8 @@ export function FinancialReportsPage() {
       {tab === "balance-sheet" && <BalanceSheetTab />}
       {tab === "cash-flow" && <CashFlowTab />}
       {tab === "branch-profitability" && <BranchProfitabilityTab />}
+      {tab === "supplier-aging" && <SupplierAgingTab />}
+      {tab === "budget" && <BudgetTab canManage={can(user, PERMISSION.ACCOUNTING_MANAGE)} />}
       {tab === "general-ledger" && <GeneralLedgerTab accounts={accountsQuery.data ?? []} />}
       {tab === "food-cost" && <FoodCostTab />}
       {tab === "branch-health" && <BranchHealthTab />}
