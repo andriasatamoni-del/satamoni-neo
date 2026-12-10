@@ -12,6 +12,8 @@ export class JournalEntryLineInputDto {
   credit!: number;
 
   @IsOptional() @IsString() description?: string;
+
+  @IsOptional() @IsUUID() costCenterId?: string;
 }
 
 export class RegisterJournalEntryDto {

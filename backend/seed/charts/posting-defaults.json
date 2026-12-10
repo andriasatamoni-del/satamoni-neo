@@ -46,7 +46,10 @@
     { "role": "accumulated_depreciation", "auto": true, "code": "1.2.9" },
     { "role": "depreciation_expense", "auto": true, "code": "6.8.1" },
     { "role": "asset_disposal_gain", "auto": true, "code": "4.4.3" },
-    { "role": "asset_disposal_loss", "auto": true, "code": "6.7.3" }
+    { "role": "asset_disposal_loss", "auto": true, "code": "6.7.3" },
+    { "role": "wht_payable", "auto": true, "code": "2.1.8" },
+    { "role": "wht_receivable", "auto": true, "code": "1.1.5.4" },
+    { "role": "customer_receivable", "auto": true, "code": "1.1.5.1" }
   ],
   "vanda_trade": [
     { "role": "cash", "auto": true, "code": "1.1.1.1" },
@@ -76,6 +79,9 @@
     { "role": "accumulated_depreciation", "auto": true, "code": "1.2.9" },
     { "role": "depreciation_expense", "auto": true, "code": "6.8" },
     { "role": "asset_disposal_gain", "auto": true, "code": "4.4.3" },
-    { "role": "asset_disposal_loss", "auto": true, "code": "6.10" }
+    { "role": "asset_disposal_loss", "auto": true, "code": "6.10" },
+    { "role": "wht_payable", "auto": true, "code": "2.1.8" },
+    { "role": "wht_receivable", "auto": true, "code": "1.1.10" },
+    { "role": "customer_receivable", "auto": true, "code": "1.1.4.2.01" }
   ]
 }

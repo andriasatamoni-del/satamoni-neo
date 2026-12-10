@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../shared/api/client";
-import { Select } from "../../shared/ui/Field";
+import { Input, Select } from "../../shared/ui/Field";
+import { Button } from "../../shared/ui/Button";
 import type { ChartAccount } from "./ChartOfAccountsTree";
 
 export const money = (n: number) => new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
@@ -86,5 +87,27 @@ export function Stat({ label, value, hint, strong, tone }: { label: string; valu
       <div className={`font-mono ${strong ? "text-lg font-bold" : ""} ${color}`}>{money(value)}</div>
       {hint && <div className="text-xs text-slate-400">{hint}</div>}
     </div>
+  );
+}
+
+/** زرار «إلغاء» بيطلب السبب في نفس السطر قبل التأكيد */
+export function VoidInline({ pending, onConfirm }: { pending: boolean; onConfirm: (reason: string) => void }) {
+  const [reason, setReason] = useState<string | null>(null);
+  if (reason === null)
+    return (
+      <Button size="sm" variant="ghost" onClick={() => setReason("")}>
+        إلغاء
+      </Button>
+    );
+  return (
+    <span className="flex items-center gap-1">
+      <Input value={reason} placeholder="السبب" onChange={(e) => setReason(e.target.value)} />
+      <Button size="sm" variant="danger" disabled={!reason.trim() || pending} onClick={() => onConfirm(reason.trim())}>
+        تأكيد
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => setReason(null)}>
+        رجوع
+      </Button>
+    </span>
   );
 }

@@ -48,6 +48,22 @@ export const accounts = pgTable("accounts", {
   check("accounts_account_type_check", sql`account_type = ANY (ARRAY['ASSET'::text, 'LIABILITY'::text, 'EQUITY'::text, 'REVENUE'::text, 'COGS'::text, 'EXPENSE'::text])`),
 ]);
 
+// مراكز التكلفة: كل سطر في القيد ممكن يتعلّم بمركز تكلفة (فرع، مطبخ مركزي، توصيل، حدث...) عشان نطلع ربحية كل مركز.
+export const costCenters = pgTable("cost_centers", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  code: text().notNull(),
+  name: text().notNull(),
+  is_active: boolean().default(true).notNull(),
+  notes: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  unique("cost_centers_company_code_key").on(table.company_id, table.code),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "cost_centers_company_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "cost_centers_created_by_fkey" }),
+]);
+
 export const journalEntryLines = pgTable("journal_entry_lines", {
   id: uuid().defaultRandom().primaryKey().notNull(),
   journal_entry_id: uuid().notNull(),
@@ -57,7 +73,10 @@ export const journalEntryLines = pgTable("journal_entry_lines", {
   description: text(),
   reference_type: text(),
   reference_id: text(),
+  cost_center_id: uuid(),
 }, (table) => [
+  index("idx_journal_entry_lines_cost_center").using("btree", table.cost_center_id.asc().nullsLast()).where(sql`cost_center_id IS NOT NULL`),
+  foreignKey({ columns: [table.cost_center_id], foreignColumns: [costCenters.id], name: "journal_entry_lines_cost_center_id_fkey" }),
   index("idx_journal_entry_lines_account").using("btree", table.account_id.asc().nullsLast()),
   index("idx_journal_entry_lines_entry").using("btree", table.journal_entry_id.asc().nullsLast()),
   foreignKey({
@@ -516,4 +535,107 @@ export const amortizationRuns = pgTable("amortization_runs", {
   foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "amortization_runs_company_id_fkey" }),
   foreignKey({ columns: [table.journal_entry_id], foreignColumns: [journalEntries.id], name: "amortization_runs_journal_entry_id_fkey" }),
   check("amortization_runs_amount_check", sql`amount > (0)::numeric`),
+]);
+
+// ضرايب الخصم والتحصيل تحت حساب (نموذج 41):
+// WITHHELD_FROM_SUPPLIER = خصمنا من مورد وبقت علينا للمصلحة، WITHHELD_BY_CUSTOMER = عميل خصم مننا (لينا عند المصلحة)، PAYMENT = سداد للمصلحة.
+export const withholdingTaxDocuments = pgTable("withholding_tax_documents", {
+  id: uuid().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  kind: text().notNull(),
+  doc_date: localDate().notNull(),
+  quarter: text().notNull(),
+  document_number: text(),
+  party_name: text(),
+  tax_registration_number: text(),
+  supplier_id: uuid(),
+  credit_customer_id: uuid(),
+  credit_customer_document_id: uuid(),
+  branch_id: uuid(),
+  base_amount: numeric().default('0').notNull().$type<number>(),
+  rate: numeric().$type<number>(),
+  tax_amount: numeric().notNull().$type<number>(),
+  counter_account_id: uuid().notNull(),
+  journal_entry_id: uuid().notNull(),
+  status: text().default('ACTIVE').notNull(),
+  voided_by: uuid(),
+  voided_at: timestamp({ withTimezone: true, mode: "date" }),
+  void_reason: text(),
+  notes: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_wht_documents_company_quarter").using("btree", table.company_id.asc().nullsLast(), table.quarter.asc().nullsLast()),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "wht_documents_company_id_fkey" }),
+  foreignKey({ columns: [table.branch_id], foreignColumns: [branches.id], name: "wht_documents_branch_id_fkey" }),
+  foreignKey({ columns: [table.credit_customer_id], foreignColumns: [creditCustomers.id], name: "wht_documents_credit_customer_id_fkey" }),
+  foreignKey({ columns: [table.counter_account_id], foreignColumns: [accounts.id], name: "wht_documents_counter_account_id_fkey" }),
+  foreignKey({ columns: [table.journal_entry_id], foreignColumns: [journalEntries.id], name: "wht_documents_journal_entry_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "wht_documents_created_by_fkey" }),
+  foreignKey({ columns: [table.voided_by], foreignColumns: [users.id], name: "wht_documents_voided_by_fkey" }),
+  check("wht_documents_kind_check", sql`kind = ANY (ARRAY['WITHHELD_FROM_SUPPLIER'::text, 'WITHHELD_BY_CUSTOMER'::text, 'PAYMENT'::text])`),
+  check("wht_documents_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'VOIDED'::text])`),
+  check("wht_documents_quarter_check", sql`quarter ~ '^[0-9]{4}-Q[1-4]$'`),
+  check("wht_documents_amounts_check", sql`tax_amount > (0)::numeric AND base_amount >= (0)::numeric`),
+]);
+
+// عملاء الآجل (شركات، حفلات، تعاقدات): بيشتروا دلوقتي ويدفعوا بعدين.
+export const creditCustomers = pgTable("credit_customers", {
+  id: uuid().defaultRandom().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  name: text().notNull(),
+  phone: text(),
+  tax_registration_number: text(),
+  address: text(),
+  credit_limit: numeric().$type<number>(),
+  payment_terms_days: integer().default(30).notNull(),
+  account_id: uuid().notNull(),
+  is_active: boolean().default(true).notNull(),
+  notes: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  unique("credit_customers_company_name_key").on(table.company_id, table.name),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "credit_customers_company_id_fkey" }),
+  foreignKey({ columns: [table.account_id], foreignColumns: [accounts.id], name: "credit_customers_account_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "credit_customers_created_by_fkey" }),
+  check("credit_customers_limit_check", sql`credit_limit IS NULL OR credit_limit >= (0)::numeric`),
+  check("credit_customers_terms_check", sql`payment_terms_days >= 0`),
+]);
+
+// حركات عميل الآجل: فاتورة (عليه) / تحصيل (منه، وممكن يخصم ضريبة) / إشعار دائن (مرتجع أو خصم).
+export const creditCustomerDocuments = pgTable("credit_customer_documents", {
+  id: uuid().primaryKey().notNull(),
+  company_id: uuid().notNull(),
+  customer_id: uuid().notNull(),
+  kind: text().notNull(),
+  doc_date: localDate().notNull(),
+  due_date: localDate(),
+  document_number: text(),
+  branch_id: uuid(),
+  amount: numeric().notNull().$type<number>(),
+  withholding_amount: numeric().default('0').notNull().$type<number>(),
+  counter_account_id: uuid().notNull(),
+  cost_center_id: uuid(),
+  journal_entry_id: uuid().notNull(),
+  status: text().default('ACTIVE').notNull(),
+  voided_by: uuid(),
+  voided_at: timestamp({ withTimezone: true, mode: "date" }),
+  void_reason: text(),
+  description: text(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+}, (table) => [
+  index("idx_credit_customer_documents_customer").using("btree", table.customer_id.asc().nullsLast(), table.doc_date.asc().nullsLast()),
+  foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "credit_customer_documents_company_id_fkey" }),
+  foreignKey({ columns: [table.customer_id], foreignColumns: [creditCustomers.id], name: "credit_customer_documents_customer_id_fkey" }),
+  foreignKey({ columns: [table.branch_id], foreignColumns: [branches.id], name: "credit_customer_documents_branch_id_fkey" }),
+  foreignKey({ columns: [table.counter_account_id], foreignColumns: [accounts.id], name: "credit_customer_documents_counter_account_id_fkey" }),
+  foreignKey({ columns: [table.cost_center_id], foreignColumns: [costCenters.id], name: "credit_customer_documents_cost_center_id_fkey" }),
+  foreignKey({ columns: [table.journal_entry_id], foreignColumns: [journalEntries.id], name: "credit_customer_documents_journal_entry_id_fkey" }),
+  foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "credit_customer_documents_created_by_fkey" }),
+  foreignKey({ columns: [table.voided_by], foreignColumns: [users.id], name: "credit_customer_documents_voided_by_fkey" }),
+  check("credit_customer_documents_kind_check", sql`kind = ANY (ARRAY['INVOICE'::text, 'RECEIPT'::text, 'CREDIT_NOTE'::text])`),
+  check("credit_customer_documents_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'VOIDED'::text])`),
+  check("credit_customer_documents_amounts_check", sql`amount > (0)::numeric AND withholding_amount >= (0)::numeric AND withholding_amount < amount`),
 ]);

@@ -23,6 +23,9 @@ import { FixedAssetsPanel } from "./accounting/FixedAssetsPanel";
 import { VatPanel } from "./accounting/VatPanel";
 import { RecurringEntriesPanel } from "./accounting/RecurringEntriesPanel";
 import { CustodyPanel } from "./accounting/CustodyPanel";
+import { CostCentersPanel } from "./accounting/CostCentersPanel";
+import { WithholdingTaxPanel } from "./accounting/WithholdingTaxPanel";
+import { CreditCustomersPanel } from "./accounting/CreditCustomersPanel";
 import { BankReconciliationPanel } from "./accounting/BankReconciliationPanel";
 import { AmortizationPanel } from "./accounting/AmortizationPanel";
 import { ChartOfAccountsTree, type ChartAccount } from "./accounting/ChartOfAccountsTree";
@@ -40,7 +43,7 @@ interface FiscalYearClosing { id: string; year: number; netIncome: number; close
 const MONTH_LABELS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 
 
-type LineInput = { accountId: string; debit: string; credit: string };
+type LineInput = { accountId: string; debit: string; credit: string; costCenterId?: string };
 
 export function AccountingPage() {
   const queryClient = useQueryClient();
@@ -56,6 +59,12 @@ export function AccountingPage() {
   const entriesList = useListState(["q", "status", "sourceType", "from", "to"] as const, { prefix: "je." });
   const entriesQuery = usePaginatedQuery<JournalEntry>(["accounting", "journal-entries"], "/accounting/journal-entries", { ...entriesList.params, companyId });
 
+  const costCentersQuery = useQuery({
+    queryKey: ["accounting", "cost-centers", companyId],
+    queryFn: () => apiRequest<{ id: string; code: string; name: string; isActive: boolean }[]>(withCompany("/accounting/cost-centers", companyId)),
+    enabled: !!companyId && !isGroupView && canCreateEntry,
+  });
+  const activeCostCenters = (costCentersQuery.data ?? []).filter((c) => c.isActive);
   const [entryDescription, setEntryDescription] = useState("");
   const [lines, setLines] = useState<LineInput[]>([
     { accountId: "", debit: "", credit: "" },
@@ -69,7 +78,7 @@ export function AccountingPage() {
         body: {
           companyId: companyId ?? undefined,
           description: entryDescription || undefined,
-          lines: lines.map((l) => ({ accountId: l.accountId, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0 })),
+          lines: lines.map((l) => ({ accountId: l.accountId, debit: Number(l.debit) || 0, credit: Number(l.credit) || 0, costCenterId: l.costCenterId || undefined })),
         },
       }),
     onSuccess: () => {
@@ -155,6 +164,9 @@ export function AccountingPage() {
       {!isGroupView && companyId && <CustodyPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
       {!isGroupView && companyId && <BankReconciliationPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
       {!isGroupView && companyId && <AmortizationPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
+      {!isGroupView && companyId && <CreditCustomersPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
+      {!isGroupView && companyId && <WithholdingTaxPanel companyId={companyId} accounts={accounts} canManage={canManage} />}
+      {!isGroupView && companyId && <CostCentersPanel companyId={companyId} canManage={canManage} />}
 
       {canCreateEntry && !isGroupView && (
         <Card className="mb-6">
@@ -172,13 +184,19 @@ export function AccountingPage() {
 
               <div className="space-y-2">
                 {lines.map((line, i) => (
-                  <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1fr_1fr]">
+                  <div key={i} className={`grid grid-cols-1 gap-2 ${activeCostCenters.length ? "sm:grid-cols-[2fr_1fr_1fr_1fr]" : "sm:grid-cols-[2fr_1fr_1fr]"}`}>
                     <Select required value={line.accountId} onChange={(e) => updateLine(i, { accountId: e.target.value })}>
                       <option value="">اختر حساب</option>
                       {accounts.filter((a) => a.isActive && a.isPostable !== false).map((a) => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}
                     </Select>
                     <Input type="number" placeholder="مدين" value={line.debit} onChange={(e) => updateLine(i, { debit: e.target.value, credit: e.target.value ? "" : line.credit })} />
                     <Input type="number" placeholder="دائن" value={line.credit} onChange={(e) => updateLine(i, { credit: e.target.value, debit: e.target.value ? "" : line.debit })} />
+                    {activeCostCenters.length > 0 && (
+                      <Select value={line.costCenterId ?? ""} onChange={(e) => updateLine(i, { costCenterId: e.target.value })}>
+                        <option value="">بدون مركز تكلفة</option>
+                        {activeCostCenters.map((c) => <option key={c.id} value={c.id}>{c.code} - {c.name}</option>)}
+                      </Select>
+                    )}
                   </div>
                 ))}
               </div>

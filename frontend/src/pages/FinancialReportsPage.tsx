@@ -14,6 +14,7 @@ import { BranchProfitabilityTab } from "./accounting/BranchProfitabilityTab";
 import { CashFlowTab } from "./accounting/CashFlowTab";
 import { SupplierAgingTab } from "./accounting/SupplierAgingTab";
 import { BudgetTab } from "./accounting/BudgetTab";
+import { changeOf, comparisonDate, comparisonRange, mergeByCode, type CompareMode } from "./accounting/statementCompare";
 
 interface Account {
   id: string;
@@ -255,32 +256,76 @@ function FoodCostTab() {
   );
 }
 
+function CompareModeSelect({ mode, onChange, balance }: { mode: CompareMode; onChange: (m: CompareMode) => void; balance?: boolean }) {
+  return (
+    <Field label="مقارنة بـ">
+      <Select value={mode} onChange={(e) => onChange(e.target.value as CompareMode)}>
+        <option value="none">من غير مقارنة</option>
+        <option value="prev">{balance ? "آخر الشهر اللي قبله" : "الفترة اللي قبلها"}</option>
+        <option value="year">{balance ? "نفس التاريخ السنة اللي فاتت" : "نفس الفترة السنة اللي فاتت"}</option>
+        <option value="custom">{balance ? "تاريخ تاني" : "فترة تانية"}</option>
+      </Select>
+    </Field>
+  );
+}
+
+function Pct({ value, good }: { value: number | null; good: "up" | "down" }) {
+  if (value == null) return <span className="text-slate-400">-</span>;
+  const better = good === "up" ? value > 0 : value < 0;
+  return <span className={value === 0 ? "text-slate-500" : better ? "text-emerald-700" : "text-red-700"}>{value > 0 ? "+" : ""}{fmt(value)}%</span>;
+}
+
 function IncomeStatementTab() {
   const [from, setFrom] = useState(monthAgoStr());
   const [to, setTo] = useState(todayStr());
+  const [mode, setMode] = useState<CompareMode>("none");
+  const [custom, setCustom] = useState({ from: "", to: "" });
   const { companyId } = useCompany();
+  const fetchIs = (f: string, t: string) =>
+    apiRequest<IncomeStatementResult>(withCompany(`/accounting/reports/income-statement?from=${f}&to=${t}`, companyId));
   const query = useQuery({
     queryKey: ["accounting", "reports", "income-statement", from, to, companyId],
-    queryFn: () => apiRequest<IncomeStatementResult>(withCompany(`/accounting/reports/income-statement?from=${from}&to=${to}`, companyId)),
+    queryFn: () => fetchIs(from, to),
   });
+  const cmp = mode === "none" ? null : mode === "custom" ? (custom.from && custom.to ? custom : null) : comparisonRange(from, to, mode);
+  const cmpQuery = useQuery({
+    queryKey: ["accounting", "reports", "income-statement", cmp?.from, cmp?.to, companyId],
+    queryFn: () => fetchIs(cmp!.from, cmp!.to),
+    enabled: !!cmp,
+  });
+  const prev = cmp ? cmpQuery.data : undefined;
 
   return (
     <Card>
       <CompanyScopeNote />
       <CardHeader className="flex flex-wrap items-end justify-between gap-3">
         <CardTitle>قائمة الدخل</CardTitle>
-        <div className="flex items-end gap-3">
+        <div className="flex flex-wrap items-end gap-3">
           <Field label="من">
             <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </Field>
           <Field label="إلى">
             <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </Field>
+          <CompareModeSelect mode={mode} onChange={setMode} />
+          {mode === "custom" && (
+            <>
+              <Field label="مقارنة من"><Input type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /></Field>
+              <Field label="مقارنة إلى"><Input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></Field>
+            </>
+          )}
         </div>
       </CardHeader>
       <CardBody className="space-y-5">
         {query.isLoading && <p className="text-sm text-slate-400">بيتحمّل...</p>}
-        {query.data && (
+        {query.data && cmp && (
+          prev ? (
+            <IncomeComparison current={query.data} previous={prev} />
+          ) : (
+            <p className="text-sm text-slate-400">بيتحمّل فترة المقارنة {cmp.from} ← {cmp.to}...</p>
+          )
+        )}
+        {query.data && !cmp && (
           <>
             <IncomeSection title="الإيرادات" lines={query.data.revenueLines} total={query.data.revenue} />
             <IncomeSection title="تكلفة المبيعات" lines={query.data.cogsLines} total={query.data.cogs} />
@@ -297,6 +342,75 @@ function IncomeStatementTab() {
         )}
       </CardBody>
     </Card>
+  );
+}
+
+function IncomeComparison({ current, previous }: { current: IncomeStatementResult; previous: IncomeStatementResult }) {
+  const section = (title: string, cur: IncomeStatementLine[], prv: IncomeStatementLine[], totals: [number, number], good: "up" | "down") => {
+    const rows = mergeByCode(cur, prv, (l) => l.amount);
+    const t = changeOf(totals[0], totals[1]);
+    return [
+      <TR key={`${title}-h`} className="bg-slate-50">
+        <TD colSpan={5} className="font-bold">{title}</TD>
+      </TR>,
+      ...rows.map((r) => (
+        <TR key={`${title}-${r.key}`}>
+          <TD className="text-sm">{r.code} - {r.name}</TD>
+          <TD className="text-left">{fmt(r.current)}</TD>
+          <TD className="text-left text-slate-500">{fmt(r.previous)}</TD>
+          <TD className="text-left">{fmt(r.change)}</TD>
+          <TD className="text-left"><Pct value={r.changePct} good={good} /></TD>
+        </TR>
+      )),
+      <TR key={`${title}-t`}>
+        <TD className="font-semibold">إجمالي {title}</TD>
+        <TD className="text-left font-semibold">{fmt(totals[0])}</TD>
+        <TD className="text-left font-semibold text-slate-500">{fmt(totals[1])}</TD>
+        <TD className="text-left font-semibold">{fmt(t.change)}</TD>
+        <TD className="text-left"><Pct value={t.changePct} good={good} /></TD>
+      </TR>,
+    ];
+  };
+  const total = (label: string, a: number, b: number, strong?: boolean) => {
+    const t = changeOf(a, b);
+    return (
+      <TR className={strong ? "bg-brand-50" : "bg-slate-50"}>
+        <TD className="font-bold">{label}</TD>
+        <TD className="text-left font-bold">{fmt(a)}</TD>
+        <TD className="text-left font-bold text-slate-500">{fmt(b)}</TD>
+        <TD className="text-left font-bold">{fmt(t.change)}</TD>
+        <TD className="text-left"><Pct value={t.changePct} good="up" /></TD>
+      </TR>
+    );
+  };
+  const margin = (r: IncomeStatementResult) => (r.revenue ? `${fmt((r.netIncome / r.revenue) * 100)}%` : "-");
+  return (
+    <div className="overflow-x-auto">
+      <Table>
+        <THead>
+          <TR>
+            <TH>البند</TH>
+            <TH className="text-left">{current.from.slice(0, 10)} ← {current.to.slice(0, 10)}</TH>
+            <TH className="text-left">{previous.from.slice(0, 10)} ← {previous.to.slice(0, 10)}</TH>
+            <TH className="text-left">التغيير</TH>
+            <TH className="text-left">%</TH>
+          </TR>
+        </THead>
+        <TBody>
+          {section("الإيرادات", current.revenueLines, previous.revenueLines, [current.revenue, previous.revenue], "up")}
+          {section("تكلفة المبيعات", current.cogsLines, previous.cogsLines, [current.cogs, previous.cogs], "down")}
+          {total("مجمل الربح", current.grossProfit, previous.grossProfit)}
+          {section("المصروفات", current.expenseLines, previous.expenseLines, [current.totalExpenses, previous.totalExpenses], "down")}
+          {total("صافي الربح", current.netIncome, previous.netIncome, true)}
+          <TR>
+            <TD className="text-xs text-slate-500">هامش صافي الربح</TD>
+            <TD className="text-left text-xs">{margin(current)}</TD>
+            <TD className="text-left text-xs text-slate-500">{margin(previous)}</TD>
+            <TD colSpan={2} />
+          </TR>
+        </TBody>
+      </Table>
+    </div>
   );
 }
 
@@ -334,30 +448,57 @@ interface BalanceSheetResult {
   difference: number;
 }
 
-function BalanceSheetSectionTable({ title, section, extra }: { title: string; section: BalanceSheetSection; extra?: { label: string; value: number } }) {
+function BalanceSheetSectionTable({
+  title,
+  section,
+  extra,
+  previous,
+}: {
+  title: string;
+  section: BalanceSheetSection;
+  extra?: { label: string; value: number; previous?: number };
+  previous?: BalanceSheetSection;
+}) {
+  const rows = previous ? mergeByCode(section.lines, previous.lines, (l) => l.balance) : null;
+  const total = section.total + (extra?.value ?? 0);
+  const prevTotal = previous ? previous.total + (extra?.previous ?? 0) : 0;
   return (
     <div className="mb-4">
       <h4 className="mb-1 text-sm font-bold text-slate-800">{title}</h4>
       <Table>
         <TBody>
-          {section.lines.map((l) => (
-            <TR key={l.accountId}>
-              <TD className="w-28 font-mono text-xs">{l.code}</TD>
-              <TD>{l.name}</TD>
-              <TD className={`text-left ${l.balance < 0 ? "text-red-600" : ""}`}>{fmt(l.balance)}</TD>
-            </TR>
-          ))}
+          {rows
+            ? rows.map((r) => (
+                <TR key={r.key}>
+                  <TD className="w-28 font-mono text-xs">{r.code}</TD>
+                  <TD>{r.name}</TD>
+                  <TD className={`text-left ${r.current < 0 ? "text-red-600" : ""}`}>{fmt(r.current)}</TD>
+                  <TD className="text-left text-slate-500">{fmt(r.previous)}</TD>
+                  <TD className="text-left text-xs">{fmt(r.change)}</TD>
+                </TR>
+              ))
+            : section.lines.map((l) => (
+                <TR key={l.accountId}>
+                  <TD className="w-28 font-mono text-xs">{l.code}</TD>
+                  <TD>{l.name}</TD>
+                  <TD className={`text-left ${l.balance < 0 ? "text-red-600" : ""}`}>{fmt(l.balance)}</TD>
+                </TR>
+              ))}
           {extra && (
             <TR>
               <TD />
               <TD className="italic">{extra.label}</TD>
               <TD className={`text-left ${extra.value < 0 ? "text-red-600" : ""}`}>{fmt(extra.value)}</TD>
+              {previous && <TD className="text-left text-slate-500">{fmt(extra.previous ?? 0)}</TD>}
+              {previous && <TD className="text-left text-xs">{fmt(changeOf(extra.value, extra.previous ?? 0).change)}</TD>}
             </TR>
           )}
           <TR>
             <TD />
             <TD className="font-bold">إجمالي {title}</TD>
-            <TD className="text-left font-bold">{fmt(section.total + (extra?.value ?? 0))}</TD>
+            <TD className="text-left font-bold">{fmt(total)}</TD>
+            {previous && <TD className="text-left font-bold text-slate-500">{fmt(prevTotal)}</TD>}
+            {previous && <TD className="text-left text-xs font-bold">{fmt(changeOf(total, prevTotal).change)}</TD>}
           </TR>
         </TBody>
       </Table>
@@ -367,33 +508,60 @@ function BalanceSheetSectionTable({ title, section, extra }: { title: string; se
 
 function BalanceSheetTab() {
   const [asOf, setAsOf] = useState(todayStr());
+  const [mode, setMode] = useState<CompareMode>("none");
+  const [customDate, setCustomDate] = useState("");
   const { companyId, isGroupView } = useCompany();
+  const fetchBs = (d: string) => apiRequest<BalanceSheetResult>(withCompany(`/accounting/reports/balance-sheet?asOf=${d}`, companyId));
   const query = useQuery({
     queryKey: ["accounting", "reports", "balance-sheet", asOf, companyId],
-    queryFn: () => apiRequest<BalanceSheetResult>(withCompany(`/accounting/reports/balance-sheet?asOf=${asOf}`, companyId)),
+    queryFn: () => fetchBs(asOf),
     enabled: !isGroupView,
   });
+  const cmpDate = mode === "none" ? null : mode === "custom" ? customDate || null : comparisonDate(asOf, mode);
+  const cmpQuery = useQuery({
+    queryKey: ["accounting", "reports", "balance-sheet", cmpDate, companyId],
+    queryFn: () => fetchBs(cmpDate!),
+    enabled: !isGroupView && !!cmpDate,
+  });
   const data = query.data;
+  const prev = cmpDate ? cmpQuery.data : undefined;
 
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-end justify-between gap-3">
         <CardTitle>الميزانية (قائمة المركز المالي)</CardTitle>
-        <Field label="في تاريخ">
-          <Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
-        </Field>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="في تاريخ">
+            <Input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+          </Field>
+          <CompareModeSelect mode={mode} onChange={setMode} balance />
+          {mode === "custom" && (
+            <Field label="مقارنة بتاريخ"><Input type="date" value={customDate} onChange={(e) => setCustomDate(e.target.value)} /></Field>
+          )}
+        </div>
       </CardHeader>
       <CardBody>
         {isGroupView && <EmptyState>الميزانية بتطلع لكل شركة لوحدها. اختار شركة من فوق.</EmptyState>}
         {query.isLoading && <p className="text-sm text-slate-400">بيتحمّل...</p>}
+        {data && cmpDate && !prev && <p className="mb-2 text-sm text-slate-400">بيتحمّل المقارنة بتاريخ {cmpDate}...</p>}
+        {data && prev && (
+          <p className="mb-2 text-xs text-slate-500">
+            الأعمدة: {data.asOf.slice(0, 10)} | {prev.asOf.slice(0, 10)} | التغيير
+          </p>
+        )}
         {data && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" data-testid="balance-sheet">
             <div>
-              <BalanceSheetSectionTable title="الأصول" section={data.assets} />
+              <BalanceSheetSectionTable title="الأصول" section={data.assets} previous={prev?.assets} />
             </div>
             <div>
-              <BalanceSheetSectionTable title="الالتزامات" section={data.liabilities} />
-              <BalanceSheetSectionTable title="حقوق الملكية" section={data.equity} extra={{ label: "صافي ربح/خسارة الفترة (لسه ماتقفلش)", value: data.currentResult }} />
+              <BalanceSheetSectionTable title="الالتزامات" section={data.liabilities} previous={prev?.liabilities} />
+              <BalanceSheetSectionTable
+                title="حقوق الملكية"
+                section={data.equity}
+                previous={prev?.equity}
+                extra={{ label: "صافي ربح/خسارة الفترة (لسه ماتقفلش)", value: data.currentResult, previous: prev?.currentResult }}
+              />
             </div>
             <div className="flex flex-wrap items-center justify-end gap-6 text-sm font-semibold text-slate-700 lg:col-span-2">
               <span>إجمالي الأصول: {fmt(data.assets.total)} ج.م</span>

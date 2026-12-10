@@ -57,6 +57,7 @@ export class JournalEntryRepository implements JournalEntryRepositoryPort {
           description: line.description,
           reference_type: line.referenceType,
           reference_id: line.referenceId,
+          cost_center_id: line.costCenterId,
         });
       }
 
@@ -196,6 +197,7 @@ export class JournalEntryRepository implements JournalEntryRepositoryPort {
         description: l.description,
         referenceType: l.reference_type,
         referenceId: l.reference_id,
+        costCenterId: l.cost_center_id,
       })),
       createdBy: row.created_by,
       postedBy: row.posted_by,

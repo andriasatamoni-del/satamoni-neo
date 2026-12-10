@@ -20,6 +20,7 @@ export interface JournalEntryLine {
   description: string | null;
   referenceType: string | null;
   referenceId: string | null;
+  costCenterId: string | null;
 }
 
 export interface JournalEntryProps {
@@ -54,7 +55,7 @@ export class JournalEntry {
     sourceId?: string | null;
     branchId?: string | null;
     companyId?: string | null;
-    lines: { accountId: string; debit: number; credit: number; description?: string | null; referenceType?: string | null; referenceId?: string | null }[];
+    lines: { accountId: string; debit: number; credit: number; description?: string | null; referenceType?: string | null; referenceId?: string | null; costCenterId?: string | null }[];
     createdBy?: string | null;
   }): JournalEntry {
     if (input.lines.length < 2) throw new EmptyJournalEntryError();
@@ -75,6 +76,7 @@ export class JournalEntry {
         description: l.description ?? null,
         referenceType: l.referenceType ?? null,
         referenceId: l.referenceId ?? null,
+        costCenterId: l.costCenterId ?? null,
       };
     });
     if (Math.abs(totalDebit - totalCredit) > 0.0000001) throw new UnbalancedJournalEntryError(totalDebit, totalCredit);
@@ -133,6 +135,7 @@ export class JournalEntry {
       description: l.description,
       referenceType: l.referenceType,
       referenceId: l.referenceId,
+      costCenterId: l.costCenterId,
     }));
 
     this.props.status = "REVERSED";

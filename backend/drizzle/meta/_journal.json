@@ -281,6 +281,13 @@
       "when": 1796940374823,
       "tag": "0039_month_end_ops",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796941884766,
+      "tag": "0040_receivables_tax_cost_centers",
+      "breakpoints": true
     }
   ]
 }

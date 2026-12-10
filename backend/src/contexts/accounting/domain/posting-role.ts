@@ -34,6 +34,9 @@ export const POSTING_ROLE = {
   DEPRECIATION_EXPENSE: "depreciation_expense",
   ASSET_DISPOSAL_GAIN: "asset_disposal_gain",
   ASSET_DISPOSAL_LOSS: "asset_disposal_loss",
+  WHT_PAYABLE: "wht_payable",
+  WHT_RECEIVABLE: "wht_receivable",
+  CUSTOMER_RECEIVABLE: "customer_receivable",
 } as const;
 
 export type PostingRole = (typeof POSTING_ROLE)[keyof typeof POSTING_ROLE];
@@ -81,6 +84,9 @@ export const POSTING_ROLES: readonly PostingRoleDefinition[] = [
   { role: POSTING_ROLE.DEPRECIATION_EXPENSE, label: "مصروف إهلاك الأصول الثابتة", legacyCode: null, perBranch: false },
   { role: POSTING_ROLE.ASSET_DISPOSAL_GAIN, label: "أرباح بيع أصول ثابتة", legacyCode: null, perBranch: false },
   { role: POSTING_ROLE.ASSET_DISPOSAL_LOSS, label: "خسائر بيع واستبعاد أصول ثابتة", legacyCode: null, perBranch: false },
+  { role: POSTING_ROLE.WHT_PAYABLE, label: "ضرائب الخصم والتحصيل تحت حساب (مستحقة للمصلحة)", legacyCode: null, perBranch: false },
+  { role: POSTING_ROLE.WHT_RECEIVABLE, label: "ضرائب مخصومة لنا من العملاء", legacyCode: null, perBranch: false },
+  { role: POSTING_ROLE.CUSTOMER_RECEIVABLE, label: "العملاء (ذمم مدينة)", legacyCode: null, perBranch: false },
 ];
 
 export function postingRoleDefinition(role: PostingRole): PostingRoleDefinition {
