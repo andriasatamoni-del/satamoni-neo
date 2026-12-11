@@ -4,12 +4,13 @@ import { apiRequest } from "../../shared/api/client";
 import { withCompany } from "../../shared/company/CompanyContext";
 import { Card, CardBody, CardHeader, CardTitle } from "../../shared/ui/Card";
 import { Button } from "../../shared/ui/Button";
-import { Field, Input } from "../../shared/ui/Field";
+import { Field, Input, Select } from "../../shared/ui/Field";
+import { useBranchOptions } from "../../shared/auth/useBranchOptions";
 import { Badge } from "../../shared/ui/Badge";
 import { EmptyState, TBody, TD, TH, THead, TR, Table } from "../../shared/ui/Table";
 import { money, today, useActions } from "./monthEndShared";
 
-interface CostCenter { id: string; code: string; name: string; isActive: boolean; notes: string | null; linesCount: number }
+interface CostCenter { id: string; code: string; name: string; isActive: boolean; notes: string | null; branchId: string | null; branchName: string | null; linesCount: number }
 interface ReportRow {
   costCenterId: string | null;
   code: string | null;
@@ -22,7 +23,7 @@ interface ReportRow {
 }
 
 const monthStart = () => `${today().slice(0, 7)}-01`;
-const emptyForm = { id: null as string | null, code: "", name: "", isActive: true, notes: "" };
+const emptyForm = { id: null as string | null, code: "", name: "", isActive: true, notes: "", branchId: "" };
 
 // مراكز التكلفة: تعريف المراكز + تقرير ربحية كل مركز في فترة.
 export function CostCentersPanel({ companyId, canManage }: { companyId: string; canManage: boolean }) {
@@ -40,6 +41,8 @@ export function CostCentersPanel({ companyId, canManage }: { companyId: string; 
     queryFn: () => apiRequest<{ rows: ReportRow[] }>(withCompany(`/accounting/reports/cost-centers?from=${range.from}&to=${range.to}`, companyId)),
     enabled: !!range.from && !!range.to && range.from <= range.to,
   });
+  const { branches: allBranches } = useBranchOptions<{ id: string; name: string; companyId?: string }>(canManage);
+  const branches = allBranches.filter((b) => !b.companyId || b.companyId === companyId);
   const centers = listQuery.data ?? [];
   const rows = reportQuery.data?.rows ?? [];
 
@@ -47,12 +50,16 @@ export function CostCentersPanel({ companyId, canManage }: { companyId: string; 
     () =>
       apiRequest<CostCenter>(form!.id ? `/accounting/cost-centers/${form!.id}` : "/accounting/cost-centers", {
         method: form!.id ? "PUT" : "POST",
-        body: { companyId, code: form!.code.trim(), name: form!.name.trim(), isActive: form!.isActive, notes: form!.notes || undefined },
+        body: { companyId, code: form!.code.trim(), name: form!.name.trim(), isActive: form!.isActive, notes: form!.notes || undefined, branchId: form!.branchId || null },
       }),
     (c) => {
       setForm(null);
       return `اتحفظ مركز "${c.name}"`;
     }
+  );
+  const fromBranches = action(
+    () => apiRequest<{ created: number }>("/accounting/cost-centers/from-branches", { method: "POST", body: { companyId } }),
+    (r) => (r.created ? `اتعمل ${r.created} مركز للفروع` : "كل الفروع ليها مراكز بالفعل")
   );
 
   return (
@@ -60,29 +67,42 @@ export function CostCentersPanel({ companyId, canManage }: { companyId: string; 
       <CardHeader className="flex flex-wrap items-end justify-between gap-3">
         <CardTitle>مراكز التكلفة</CardTitle>
         {canManage && !form && (
-          <Button size="sm" onClick={() => { clear(); setForm({ ...emptyForm }); }}>
-            + مركز تكلفة
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="ghost" disabled={fromBranches.isPending} onClick={() => { clear(); fromBranches.mutate(undefined); }}>
+              اعمل مركز لكل فرع
+            </Button>
+            <Button size="sm" onClick={() => { clear(); setForm({ ...emptyForm }); }}>
+              + مركز تكلفة
+            </Button>
+          </div>
         )}
       </CardHeader>
       <CardBody className="space-y-4">
         <p className="text-xs text-slate-500">
-          المركز علامة على سطر القيد (فرع، مطبخ مركزي، توصيل، حفلات...). اختاره في القيد اليدوي أو في فواتير عملاء الآجل، والتقرير تحت بيطلع إيراد ومصروف وصافي كل مركز. السطور اللي من غير مركز بتظهر في «غير موزّع».
+          المركز علامة على سطر القيد (فرع، مطبخ مركزي، توصيل، حفلات...). اختاره في القيد اليدوي أو في فواتير عملاء الآجل، والتقرير تحت بيطلع إيراد ومصروف وصافي كل مركز. لو المركز مربوط بفرع، كل قيود الفرع (المبيعات والمصروفات والمشتريات والمرتبات، القديم والجديد) بتتحسب عليه تلقائي إلا السطر اللي عليه مركز تاني صريح. الباقي بيظهر في «غير موزّع».
         </p>
         {messages}
 
         {form && (
           <form
-            className="grid grid-cols-1 gap-3 rounded border border-slate-200 p-3 sm:grid-cols-4"
+            className="grid grid-cols-1 gap-3 rounded border border-slate-200 p-3 sm:grid-cols-5"
             onSubmit={(e) => { e.preventDefault(); save.mutate(undefined); }}
           >
             <Field label="الكود"><Input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></Field>
             <Field label="الاسم"><Input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+            <Field label="الفرع (اختياري)">
+              <Select value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })}>
+                <option value="">— مش مربوط بفرع —</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </Select>
+            </Field>
             <Field label="ملاحظات"><Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} /> فعّال
             </label>
-            <div className="flex gap-2 sm:col-span-4">
+            <div className="flex gap-2 sm:col-span-5">
               <Button type="submit" size="sm" disabled={save.isPending}>حفظ</Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setForm(null)}>رجوع</Button>
             </div>
@@ -94,18 +114,19 @@ export function CostCentersPanel({ companyId, canManage }: { companyId: string; 
         ) : (
           <Table>
             <THead>
-              <TR><TH>الكود</TH><TH>الاسم</TH><TH>سطور القيود</TH><TH>الحالة</TH>{canManage && <TH />}</TR>
+              <TR><TH>الكود</TH><TH>الاسم</TH><TH>الفرع</TH><TH>سطور القيود</TH><TH>الحالة</TH>{canManage && <TH />}</TR>
             </THead>
             <TBody>
               {centers.map((c) => (
                 <TR key={c.id}>
                   <TD className="font-mono">{c.code}</TD>
                   <TD>{c.name}</TD>
+                  <TD>{c.branchName ?? "—"}</TD>
                   <TD>{c.linesCount}</TD>
                   <TD>{c.isActive ? <Badge tone="success">فعّال</Badge> : <Badge>موقوف</Badge>}</TD>
                   {canManage && (
                     <TD>
-                      <Button size="sm" variant="ghost" onClick={() => { clear(); setForm({ id: c.id, code: c.code, name: c.name, isActive: c.isActive, notes: c.notes ?? "" }); }}>
+                      <Button size="sm" variant="ghost" onClick={() => { clear(); setForm({ id: c.id, code: c.code, name: c.name, isActive: c.isActive, notes: c.notes ?? "", branchId: c.branchId ?? "" }); }}>
                         تعديل
                       </Button>
                     </TD>

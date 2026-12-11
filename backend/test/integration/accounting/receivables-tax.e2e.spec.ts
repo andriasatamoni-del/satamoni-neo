@@ -19,6 +19,7 @@ import {
 import { suppliers } from "../../../src/contexts/procurement/infrastructure/persistence/procurement.tables";
 import { users } from "../../../src/contexts/identity-access/infrastructure/persistence/identity-access.tables";
 import { businessDateString } from "../../../src/shared/time/business-date";
+import { branches } from "../../../src/contexts/branches/infrastructure/persistence/branches.tables";
 import { truncate } from "../helpers/db";
 
 const SATAMONI = "00000000-0000-4000-8000-00000000c001";
@@ -32,6 +33,7 @@ describe("Accounting - مراكز التكلفة وضرايب الخصم وعم�
   let db: Database;
   let supplierId: string;
   let addedApMapping: string | null = null;
+  const branchIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
   const auth = () => ({ Authorization: `Bearer ${token}` });
@@ -77,6 +79,7 @@ describe("Accounting - مراكز التكلفة وضرايب الخصم وعم�
     await truncate(db, withholdingTaxDocuments, creditCustomerDocuments, creditCustomers);
     await truncate(db, journalEntryLines, journalEntries);
     await truncate(db, costCenters);
+    for (const id of branchIds) await db.delete(branches).where(eq(branches.id, id));
     await db.delete(suppliers).where(eq(suppliers.id, supplierId));
     await db.delete(users).where(eq(users.email, EMAIL));
     await app.close();
@@ -132,6 +135,47 @@ describe("Accounting - مراكز التكلفة وضرايب الخصم وعم�
         ],
       });
     expect(blocked.status).toBe(400);
+  });
+
+  test("مركز الفرع: قيود الفرع من غير مركز بتتحسب على مركز الفرع، والمركز الصريح بيكسب", async () => {
+    const [b1, b2] = await db.insert(branches).values([{ name: "مركز-فرع-أ", company_id: SATAMONI }, { name: "مركز-فرع-ب", company_id: SATAMONI }]).returning({ id: branches.id });
+    branchIds.push(b1.id, b2.id);
+    const linked = await http().post("/accounting/cost-centers").set(auth()).send({ companyId: SATAMONI, code: "B1", name: "فرع أ", branchId: b1.id });
+    expect(linked.status).toBe(201);
+    expect(linked.body).toMatchObject({ branchId: b1.id, branchName: "مركز-فرع-أ" });
+    // الفرع مايتربطش بمركزين
+    expect((await http().post("/accounting/cost-centers").set(auth()).send({ companyId: SATAMONI, code: "B1X", name: "تاني", branchId: b1.id })).status).toBe(409);
+
+    // مركز لكل فرع لسه مالوش: لازم يعمل لفرع ب (وأي فروع تانية في الشركة) ومايكررش فرع أ
+    const gen = await http().post("/accounting/cost-centers/from-branches").set(auth()).send({ companyId: SATAMONI });
+    expect(gen.status).toBe(201);
+    const c2 = gen.body.centers.find((c: { branchId: string }) => c.branchId === b2.id);
+    expect(c2).toMatchObject({ name: "مركز-فرع-ب" });
+    expect(c2.code).toMatch(/^BR-\d+$/);
+    expect(gen.body.centers.filter((c: { branchId: string }) => c.branchId === b1.id)).toHaveLength(1);
+    expect((await http().post("/accounting/cost-centers/from-branches").set(auth()).send({ companyId: SATAMONI })).body.created).toBe(0);
+
+    const explicit = (await http().get(`/accounting/cost-centers?companyId=${SATAMONI}`).set(auth())).body.find((c: { code: string }) => c.code === "CK");
+    await http().put(`/accounting/cost-centers/${explicit.id}`).set(auth()).send({ companyId: SATAMONI, code: "CK", name: "المطبخ المركزي", isActive: true });
+    const post = async (lines: object[]) => {
+      const e = await http().post("/accounting/journal-entries").set(auth()).send({ companyId: SATAMONI, branchId: b1.id, entryDate: daysAgo(1), lines });
+      expect(e.status).toBe(201);
+      expect((await http().post(`/accounting/journal-entries/${e.body.id}/post`).set(auth())).status).toBe(201);
+    };
+    // مصروف 300 على فرع أ من غير مركز، و 50 عليه مركز صريح (المطبخ)
+    await post([
+      { accountId: await idOf("6.6.2"), debit: 300, credit: 0 },
+      { accountId: await idOf("6.6.2"), debit: 50, credit: 0, costCenterId: explicit.id },
+      { accountId: await idOf("1.1.1.1.01"), debit: 0, credit: 350 },
+    ]);
+    const rep = (await http().get(`/accounting/reports/cost-centers?companyId=${SATAMONI}&from=${daysAgo(10)}&to=${businessDateString()}`).set(auth())).body;
+    expect(rep.rows.find((r: { costCenterId: string }) => r.costCenterId === linked.body.id)).toMatchObject({ expenses: 300 });
+    expect(rep.rows.find((r: { costCenterId: string }) => r.costCenterId === explicit.id)).toMatchObject({ expenses: 50 });
+
+    // فك الربط: القيد يرجع «غير موزّع» من غير ما يتعدل
+    expect((await http().put(`/accounting/cost-centers/${linked.body.id}`).set(auth()).send({ companyId: SATAMONI, code: "B1", name: "فرع أ", branchId: null })).body.branchId).toBeNull();
+    const rep2 = (await http().get(`/accounting/reports/cost-centers?companyId=${SATAMONI}&from=${daysAgo(10)}&to=${businessDateString()}`).set(auth())).body;
+    expect(rep2.rows.find((r: { costCenterId: string | null }) => r.costCenterId === null)?.expenses).toBeGreaterThanOrEqual(300);
   });
 
   test("ضرايب الخصم: الخصم من المورد بيقلل رصيده، والتوريد بيقفل المستحق، والتقرير بيطابق الدفاتر", async () => {

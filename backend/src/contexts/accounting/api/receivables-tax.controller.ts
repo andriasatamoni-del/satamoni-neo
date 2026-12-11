@@ -12,7 +12,7 @@ import { AccountingDomainErrorFilter } from "./filters/domain-error.filter";
 import { CostCenterService } from "../application/services/cost-center.service";
 import { WithholdingTaxService } from "../application/services/withholding-tax.service";
 import { CreditCustomersService, type CreditCustomerInput } from "../application/services/credit-customers.service";
-import { VoidWithReasonDto } from "./dto/month-end.dto";
+import { CompanyDto, VoidWithReasonDto } from "./dto/month-end.dto";
 import { CreditDocumentDto, RegisterWithholdingDto, SaveCostCenterDto, SaveCreditCustomerDto } from "./dto/receivables-tax.dto";
 
 type AuthedRequest = Request & { user: AuthenticatedUser };
@@ -67,13 +67,20 @@ export class ReceivablesTaxController {
   @Post("cost-centers")
   @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
   async createCostCenter(@Body() dto: SaveCostCenterDto, @Req() req: AuthedRequest) {
-    return this.costCenters.create(await this.company(req, dto.companyId), { code: dto.code, name: dto.name, notes: dto.notes }, req.user.id);
+    return this.costCenters.create(await this.company(req, dto.companyId), { code: dto.code, name: dto.name, notes: dto.notes, branchId: dto.branchId }, req.user.id);
+  }
+
+  /** مركز تكلفة لكل فرع لسه مالوش مركز — بعدها قيود الفرع التلقائية بتتحسب عليه في التقرير */
+  @Post("cost-centers/from-branches")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async costCentersFromBranches(@Body() dto: CompanyDto, @Req() req: AuthedRequest) {
+    return this.costCenters.createForBranches(await this.company(req, dto.companyId), req.user.id);
   }
 
   @Put("cost-centers/:id")
   @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
   async updateCostCenter(@Param("id", ParseUUIDPipe) id: string, @Body() dto: SaveCostCenterDto, @Req() req: AuthedRequest) {
-    return this.costCenters.update(await this.company(req, dto.companyId), id, { code: dto.code, name: dto.name, isActive: dto.isActive, notes: dto.notes });
+    return this.costCenters.update(await this.company(req, dto.companyId), id, { code: dto.code, name: dto.name, isActive: dto.isActive, notes: dto.notes, branchId: dto.branchId });
   }
 
   @Get("reports/cost-centers")

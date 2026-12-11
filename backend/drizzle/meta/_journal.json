@@ -288,6 +288,13 @@
       "when": 1796941884766,
       "tag": "0040_receivables_tax_cost_centers",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796987746632,
+      "tag": "0041_cost_center_branch",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,8 @@ export interface CostCenterView {
   name: string;
   isActive: boolean;
   notes: string | null;
+  branchId: string | null;
+  branchName: string | null;
   linesCount: number;
 }
 
@@ -33,11 +35,17 @@ export class CostCenterService {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   async list(companyId: string): Promise<CostCenterView[]> {
-    const res = await this.db.execute<{ id: string; code: string; name: string; is_active: boolean; notes: string | null; n: string }>(sql`
-      select c.id, c.code, c.name, c.is_active, c.notes,
+    const res = await this.db.execute<{
+      id: string; code: string; name: string; is_active: boolean; notes: string | null; branch_id: string | null; branch_name: string | null; n: string;
+    }>(sql`
+      select c.id, c.code, c.name, c.is_active, c.notes, c.branch_id, b.name as branch_name,
              (select count(*) from journal_entry_lines l where l.cost_center_id = c.id) as n
-        from cost_centers c where c.company_id = ${companyId}::uuid order by c.code`);
-    return res.rows.map((r) => ({ id: r.id, code: r.code, name: r.name, isActive: r.is_active, notes: r.notes, linesCount: Number(r.n) }));
+        from cost_centers c left join branches b on b.id = c.branch_id
+       where c.company_id = ${companyId}::uuid order by c.code`);
+    return res.rows.map((r) => ({
+      id: r.id, code: r.code, name: r.name, isActive: r.is_active, notes: r.notes,
+      branchId: r.branch_id, branchName: r.branch_name, linesCount: Number(r.n),
+    }));
   }
 
   async isUsable(companyId: string, id: string): Promise<boolean> {
@@ -62,45 +70,90 @@ export class CostCenterService {
     if (dup && dup.id !== exceptId) throw new AccountingConflictError(`الكود ${code} مستخدم لمركز تاني`);
   }
 
-  async create(companyId: string, input: { code: string; name: string; notes?: string | null }, by: string | null): Promise<CostCenterView> {
+  /** الفرع لازم يكون تبع الشركة ومش مربوط بمركز تاني (كل فرع ليه مركز واحد بس) */
+  private async assertBranchFree(companyId: string, branchId: string | null | undefined, exceptId?: string) {
+    if (!branchId) return;
+    const res = await this.db.execute<{ company_id: string; name: string }>(sql`select company_id, name from branches where id = ${branchId}::uuid`);
+    const b = res.rows[0];
+    if (!b || b.company_id !== companyId) throw new AccountingInputError("الفرع مش تبع الشركة دي");
+    const [dup] = await this.db.select({ id: costCenters.id, code: costCenters.code }).from(costCenters).where(eq(costCenters.branch_id, branchId)).limit(1);
+    if (dup && dup.id !== exceptId) throw new AccountingConflictError(`فرع ${b.name} مربوط بالفعل بمركز ${dup.code}`);
+  }
+
+  async create(
+    companyId: string,
+    input: { code: string; name: string; notes?: string | null; branchId?: string | null },
+    by: string | null,
+  ): Promise<CostCenterView> {
     const { code, name } = this.clean(input);
     await this.assertCodeFree(companyId, code);
+    await this.assertBranchFree(companyId, input.branchId);
     const [row] = await this.db
       .insert(costCenters)
-      .values({ company_id: companyId, code, name, notes: input.notes?.trim() || null, created_by: by })
+      .values({ company_id: companyId, code, name, branch_id: input.branchId || null, notes: input.notes?.trim() || null, created_by: by })
       .returning({ id: costCenters.id });
     auditDetail({ entityType: "cost_centers", entityId: row.id, after: { code, name } });
     return (await this.list(companyId)).find((c) => c.id === row.id)!;
   }
 
-  async update(companyId: string, id: string, input: { code: string; name: string; isActive?: boolean; notes?: string | null }): Promise<CostCenterView> {
+  /** يعمل مركز تكلفة لكل فرع لسه مالوش مركز (الكود BR-1، BR-2 …) */
+  async createForBranches(companyId: string, by: string | null): Promise<{ created: number; centers: CostCenterView[] }> {
+    const res = await this.db.execute<{ id: string; name: string }>(sql`
+      select b.id, b.name from branches b
+       where b.company_id = ${companyId}::uuid
+         and not exists (select 1 from cost_centers c where c.branch_id = b.id)
+       order by b.name`);
+    const codes = new Set((await this.db.select({ code: costCenters.code }).from(costCenters).where(eq(costCenters.company_id, companyId))).map((c) => c.code));
+    let n = 0;
+    for (const b of res.rows) {
+      let code = "";
+      do code = `BR-${++n}`;
+      while (codes.has(code));
+      codes.add(code);
+      await this.create(companyId, { code, name: b.name, branchId: b.id }, by);
+    }
+    return { created: res.rows.length, centers: await this.list(companyId) };
+  }
+
+  async update(
+    companyId: string,
+    id: string,
+    input: { code: string; name: string; isActive?: boolean; notes?: string | null; branchId?: string | null },
+  ): Promise<CostCenterView> {
     const { code, name } = this.clean(input);
     const [cur] = await this.db.select().from(costCenters).where(and(eq(costCenters.id, id), eq(costCenters.company_id, companyId))).limit(1);
     if (!cur) throw new AccountingInputError("مركز التكلفة مش موجود");
     await this.assertCodeFree(companyId, code, id);
+    const branchId = input.branchId === undefined ? cur.branch_id : input.branchId || null;
+    await this.assertBranchFree(companyId, branchId, id);
     await this.db
       .update(costCenters)
-      .set({ code, name, is_active: input.isActive ?? cur.is_active, notes: input.notes === undefined ? cur.notes : input.notes?.trim() || null })
+      .set({ code, name, branch_id: branchId, is_active: input.isActive ?? cur.is_active, notes: input.notes === undefined ? cur.notes : input.notes?.trim() || null })
       .where(eq(costCenters.id, id));
     auditDetail({ entityType: "cost_centers", entityId: id, before: { code: cur.code, name: cur.name, active: cur.is_active }, after: { code, name, active: input.isActive } });
     return (await this.list(companyId)).find((c) => c.id === id)!;
   }
 
-  /** ربحية كل مركز تكلفة: الإيراد - تكلفة المبيعات - المصروفات. السطور اللي من غير مركز بتظهر في «غير موزّع». */
+  /**
+   * ربحية كل مركز تكلفة: الإيراد - تكلفة المبيعات - المصروفات.
+   * السطر اللي عليه مركز صريح بيتحسب عليه؛ غير كده لو القيد تبع فرع مربوط بمركز بيتحسب على مركز الفرع
+   * (ده بيغطي القيود التلقائية القديمة والجديدة من غير ما نعدّل أي قيد). الباقي في «غير موزّع».
+   */
   async report(companyId: string, from: string, to: string): Promise<{ from: string; to: string; rows: CostCenterReportRow[] }> {
     if (from > to) throw new AccountingInputError("تاريخ البداية بعد تاريخ النهاية");
     // القيود المعكوسة وعكسها بيلغوا بعض، فبناخد POSTED و REVERSED زي باقي التقارير.
     const res = await this.db.execute<{ cc: string | null; account_id: string; code: string; name: string; account_type: string; amount: string }>(sql`
-      select l.cost_center_id as cc, a.id as account_id, a.code, a.name, a.account_type,
+      select coalesce(l.cost_center_id, bc.id) as cc, a.id as account_id, a.code, a.name, a.account_type,
              sum(case when a.account_type = 'REVENUE' then l.credit - l.debit else l.debit - l.credit end) as amount
         from journal_entry_lines l
         join journal_entries je on je.id = l.journal_entry_id
         join accounts a on a.id = l.account_id
+        left join cost_centers bc on bc.branch_id = je.branch_id and bc.company_id = je.company_id
        where je.company_id = ${companyId}::uuid and je.status in ('POSTED', 'REVERSED')
          and je.entry_date between ${from}::date and ${to}::date
          and a.account_type in ('REVENUE', 'COGS', 'EXPENSE')
          and coalesce(je.source_type, '') <> 'year_end_closing'
-       group by l.cost_center_id, a.id, a.code, a.name, a.account_type
+       group by coalesce(l.cost_center_id, bc.id), a.id, a.code, a.name, a.account_type
       having sum(l.debit - l.credit) <> 0
        order by a.code`);
     const centers = await this.db.select().from(costCenters).where(eq(costCenters.company_id, companyId)).orderBy(asc(costCenters.code));

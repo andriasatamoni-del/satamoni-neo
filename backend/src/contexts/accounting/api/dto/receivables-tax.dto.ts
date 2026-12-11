@@ -9,6 +9,8 @@ export class SaveCostCenterDto extends CompanyDto {
   @IsString() @MaxLength(150) name!: string;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  /** null = فك الربط بالفرع */
+  @IsOptional() @IsUUID() branchId?: string | null;
 }
 
 export class RegisterWithholdingDto extends CompanyDto {

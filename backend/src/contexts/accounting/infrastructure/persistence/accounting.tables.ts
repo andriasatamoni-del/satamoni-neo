@@ -55,11 +55,15 @@ export const costCenters = pgTable("cost_centers", {
   code: text().notNull(),
   name: text().notNull(),
   is_active: boolean().default(true).notNull(),
+  /** لو المركز ده فرع: أي سطر إيراد/مصروف في قيد الفرع من غير مركز بيتحسب عليه في التقرير */
+  branch_id: uuid(),
   notes: text(),
   created_by: uuid(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
 }, (table) => [
   unique("cost_centers_company_code_key").on(table.company_id, table.code),
+  uniqueIndex("uq_cost_centers_branch").using("btree", table.branch_id.asc().nullsLast()).where(sql`branch_id IS NOT NULL`),
+  foreignKey({ columns: [table.branch_id], foreignColumns: [branches.id], name: "cost_centers_branch_id_fkey" }),
   foreignKey({ columns: [table.company_id], foreignColumns: [companies.id], name: "cost_centers_company_id_fkey" }),
   foreignKey({ columns: [table.created_by], foreignColumns: [users.id], name: "cost_centers_created_by_fkey" }),
 ]);
