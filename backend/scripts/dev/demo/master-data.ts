@@ -104,6 +104,8 @@ async function seedSettings(ctx: SeedContext) {
 
 async function seedChartOfAccounts(ctx: SeedContext) {
   const register = handler(ctx, RegisterAccountHandler);
+  // الحساب اللي تحته حسابات لازم يبقى تجميعي (مش تفصيلي)
+  const parents = new Set(CHART_OF_ACCOUNTS.map((a) => a.parent).filter(Boolean));
   for (const spec of CHART_OF_ACCOUNTS) {
     const account = await register.execute({
       code: spec.code,
@@ -112,6 +114,7 @@ async function seedChartOfAccounts(ctx: SeedContext) {
       companyId: SATAMONI_COMPANY_ID,
       parentAccountId: spec.parent ? ctx.accounts[spec.parent] : null,
       isSystemAccount: spec.system ?? false,
+      isPostable: !parents.has(spec.code),
     });
     ctx.accounts[spec.code] = account.id;
     count(ctx, "accounts");
