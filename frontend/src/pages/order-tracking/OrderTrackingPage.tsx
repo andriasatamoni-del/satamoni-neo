@@ -68,7 +68,7 @@ export function OrderTrackingPage() {
 
   const permissions = {
     kitchen: can(user, PERMISSION.KITCHEN_ADVANCE),
-    manageOrders: can(user, PERMISSION.ORDERS_MANAGE),
+    manageOrders: can(user, PERMISSION.ORDERS_MANAGE, PERMISSION.ORDERS_COMPLETE),
     manageAssignments: can(user, PERMISSION.DELIVERY_ASSIGNMENTS_MANAGE),
   };
   const showActions = permissions.kitchen || permissions.manageOrders || permissions.manageAssignments;

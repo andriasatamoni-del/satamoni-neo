@@ -82,7 +82,8 @@ export class OrdersController {
 
   @Patch(":id/status")
   @BranchResource("orders")
-  @RequirePermission(PERMISSION.ORDERS_MANAGE)
+  // التسليم/الإقفال: الكاشير معاه orders.complete. الإلغاء له endpoint لوحده على orders.manage بس.
+  @RequirePermission(PERMISSION.ORDERS_MANAGE, PERMISSION.ORDERS_COMPLETE)
   async updateStatus(@Param("id") id: string, @Body() dto: UpdateOrderStatusDto) {
     return toPublicOrder(await this.updateOrderStatus.execute({ orderId: id, ...dto }));
   }

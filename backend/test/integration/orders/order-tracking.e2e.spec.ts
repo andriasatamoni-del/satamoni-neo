@@ -28,7 +28,7 @@ describe("GET /orders/tracking", () => {
   let driverId: string;
   let otherDriverId: string;
   const ids: Record<string, string> = {};
-  const emails = ["tracking-manager@jest.test", "tracking-callcenter@jest.test"];
+  const emails = ["tracking-manager@jest.test", "tracking-callcenter@jest.test", "tracking-cashier@jest.test"];
 
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -223,5 +223,17 @@ describe("GET /orders/tracking", () => {
   it("refuses an unauthenticated request", async () => {
     const res = await request(app.getHttpServer()).get("/orders/tracking");
     expect(res.status).toBe(401);
+  });
+
+  it("lets a cashier hand over an order and pick a payment method, but not cancel", async () => {
+    const cashier = (await createSecondUser(app, emails[2], "cashier", branchAId)).token;
+    expect((await request(app.getHttpServer()).get("/payment-control/payment-methods").set(auth(cashier))).status).toBe(200);
+    // تقارير الدفع لسه مقفولة عليه
+    expect((await request(app.getHttpServer()).get("/payment-control/exceptions").set(auth(cashier))).status).toBe(403);
+    const orderId = await placeOrder(branchAId, { orderType: "takeaway" });
+    expect((await request(app.getHttpServer()).patch(`/orders/${orderId}/cancel`).set(auth(cashier)).send({ reason: "تجربة" })).status).toBe(403);
+    const done = await request(app.getHttpServer()).patch(`/orders/${orderId}/status`).set(auth(cashier)).send({ status: "completed" });
+    expect(done.status).toBe(200);
+    expect(done.body.status).toBe("completed");
   });
 });

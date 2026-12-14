@@ -26,7 +26,7 @@ export function OrdersPage() {
   const canCreateOrders = can(user, PERMISSION.ORDERS_CREATE);
   const canManageOrders = can(user, PERMISSION.ORDERS_MANAGE);
   const canSeeCatalog = can(user, PERMISSION.CATALOG_ITEMS_VIEW, PERMISSION.CATALOG_ITEMS_MANAGE);
-  const canSeePaymentMethods = can(user, PERMISSION.PAYMENT_CONTROL_VIEW);
+  const canSeePaymentMethods = can(user, PERMISSION.PAYMENT_CONTROL_VIEW, PERMISSION.ORDERS_CREATE);
 
   const { branches, canListBranches, defaultBranchId } = usePosBranches();
   const [branchId, setBranchId] = useState(defaultBranchId);
