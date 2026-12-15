@@ -14,8 +14,10 @@ import { orders } from "../../../src/contexts/orders/infrastructure/persistence/
 import { paymentMethods, payments } from "../../../src/contexts/payment-control/infrastructure/persistence/payment-control.tables";
 import { employees, payrollAdjustments } from "../../../src/contexts/hr-payroll/infrastructure/persistence/hr-payroll.tables";
 import { purchases } from "../../../src/contexts/purchases/infrastructure/persistence/purchases.tables";
+import { createSecondUser } from "../helpers/second-user";
 
 const ADMIN_EMAIL = "admin-shift-reconciliation-e2e@jest.test";
+const ACCOUNTANT_EMAIL = "accountant-recon-jest@satamoni.test";
 const CASHIER_NAME = "كاشير-تقفيل-جست";
 
 describe("Shifts: accountant reconciliation of a closed shift", () => {
@@ -79,7 +81,7 @@ describe("Shifts: accountant reconciliation of a closed shift", () => {
     await db.delete(paymentMethods).where(inArray(paymentMethods.id, [cashMethodId, visaMethodId]));
     await db.delete(cashierShifts).where(eq(cashierShifts.branch_id, branchId));
     await db.delete(branches).where(eq(branches.id, branchId));
-    await db.delete(users).where(eq(users.email, ADMIN_EMAIL));
+    await db.delete(users).where(inArray(users.email, [ADMIN_EMAIL, ACCOUNTANT_EMAIL]));
     await app.close();
   });
 
@@ -89,6 +91,16 @@ describe("Shifts: accountant reconciliation of a closed shift", () => {
     await db.insert(payments).values({ order_id: orderId, branch_id: branchId, payment_method_id: methodId, method_kind: methodKind, amount: total });
     orderIds.push(orderId);
   }
+
+  test("an accountant can list branches to pick one and see its closed shifts", async () => {
+    const accountant = await createSecondUser(app, ACCOUNTANT_EMAIL, "accountant");
+    const auth = { Authorization: `Bearer ${accountant.token}` };
+    const list = await request(app.getHttpServer()).get("/branches").set(auth);
+    expect(list.status).toBe(200);
+    expect(list.body.map((b: { id: string }) => b.id)).toContain(branchId);
+    const shifts = await request(app.getHttpServer()).get("/shifts").query({ branchId, status: "CLOSED" }).set(auth);
+    expect(shifts.status).toBe(200);
+  });
 
   test("counts an order with no payment method as drawer cash, like the sale entry does (talabat stays out)", async () => {
     const server = app.getHttpServer();
