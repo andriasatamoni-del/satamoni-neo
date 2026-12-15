@@ -218,9 +218,14 @@ async function main() {
               stats.cancelled++;
               continue;
             }
-            for (const step of ["ACCEPTED", "PREPARING", "READY"]) {
+            for (const step of ["PREPARING", "READY"]) {
               clock.advanceMinutes(between(rand, 2, 8));
-              await get(AdvanceKitchenStatusHandler).execute({ orderId: order.id, kitchenStatus: step });
+              try {
+                await get(AdvanceKitchenStatusHandler).execute({ orderId: order.id, kitchenStatus: step });
+              } catch (err) {
+                // الطلب ممكن يتقبل تلقائي ويبدأ PREPARING من التسجيل
+                if (step !== "PREPARING") throw err;
+              }
             }
             clock.advanceMinutes(dineIn ? between(rand, 15, 40) : between(rand, 1, 5));
             await get(UpdateOrderStatusHandler).execute({ orderId: order.id, status: "completed" });

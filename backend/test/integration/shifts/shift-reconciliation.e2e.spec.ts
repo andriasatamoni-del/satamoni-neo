@@ -90,6 +90,38 @@ describe("Shifts: accountant reconciliation of a closed shift", () => {
     orderIds.push(orderId);
   }
 
+  test("counts an order with no payment method as drawer cash, like the sale entry does (talabat stays out)", async () => {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const opened = await request(server).post("/shifts/open").set(auth).send({ branchId, openingCash: 500 });
+    expect(opened.status).toBe(201);
+    const shiftId = opened.body.id as string;
+
+    const unpaidPos = randomUUID();
+    const unpaidTalabat = randomUUID();
+    await db.insert(orders).values([
+      { id: unpaidPos, branch_id: branchId, order_type: "takeaway", total: 280, subtotal: 280, status: "preparing", created_by: adminId },
+      { id: unpaidTalabat, branch_id: branchId, order_type: "delivery", source: "talabat", total: 90, subtotal: 90, status: "completed", created_by: adminId },
+    ]);
+    orderIds.push(unpaidPos, unpaidTalabat);
+    await placePaidOrder(120, visaMethodId, "card_or_wallet");
+
+    const preview = await request(server).get(`/shifts/${shiftId}/preview`).set(auth);
+    expect(preview.status).toBe(200);
+    expect(preview.body.cashSales).toBe(280);
+    expect(preview.body.cardSales).toBe(120);
+    expect(preview.body.otherSales).toBe(90);
+    expect(preview.body.expectedCash).toBe(780);
+
+    const closed = await request(server).post(`/shifts/${shiftId}/close`).set(auth).send({ actualCash: 780 });
+    expect(closed.status).toBe(201);
+    expect(closed.body.cashVariance).toBe(0);
+
+    await db.delete(payments).where(inArray(payments.order_id, orderIds));
+    await db.delete(orders).where(inArray(orders.id, orderIds));
+    orderIds.length = 0;
+  });
+
   test("lists every order with its payment, totals each method and charges the shortage to the cashier", async () => {
     const server = app.getHttpServer();
     const auth = { Authorization: `Bearer ${adminToken}` };

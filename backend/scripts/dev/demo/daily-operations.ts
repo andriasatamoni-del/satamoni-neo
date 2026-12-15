@@ -332,7 +332,10 @@ async function placeWhatsappOrder(ctx: SeedContext, day: string, state: BranchDa
 async function fulfil(ctx: SeedContext, day: string, state: BranchDayState, placed: PlacedOrder, channel: Channel) {
   const kitchen = handler(ctx, AdvanceKitchenStatusHandler);
   const status = handler(ctx, UpdateOrderStatusHandler);
-  for (const [step, minutes] of [["ACCEPTED", 2], ["PREPARING", 3], ["READY", between(ctx.rand, 9, 16)]] as const) {
+  // بعض الطلبات بتتقبل تلقائي وتبدأ PREPARING من أول ما تتسجل - نكمّل من الحالة الحالية
+  const [current] = await ctx.db.select({ kitchen: orders.kitchen_status }).from(orders).where(eq(orders.id, placed.id));
+  for (const [step, minutes] of [["PREPARING", 5], ["READY", between(ctx.rand, 9, 16)]] as const) {
+    if (step === "PREPARING" && current?.kitchen !== "NEW") continue;
     ctx.clock.advanceMinutes(minutes);
     await kitchen.execute({ orderId: placed.id, kitchenStatus: step });
   }

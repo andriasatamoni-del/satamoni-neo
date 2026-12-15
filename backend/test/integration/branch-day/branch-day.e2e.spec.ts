@@ -152,5 +152,6 @@ describe("Branch Day Close - قفل يوم الفرع", () => {
     expect(res.body.length).toBe(1);
     expect(res.body[0].branchId).toBe(branchId);
     expect(res.body[0].closedByName).toBe("مدير-قفل-يوم-جست");
+    expect(res.body[0].businessDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
