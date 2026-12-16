@@ -6,6 +6,7 @@ import type { CartLineAddon, MenuItem, PriceMenu, RemovableIngredient } from "./
 
 export function ItemPickerDialog({
   item,
+  categoryName,
   priceMenu,
   addons: allAddons,
   removableIngredientsOf,
@@ -13,6 +14,7 @@ export function ItemPickerDialog({
   onClose,
 }: {
   item: MenuItem;
+  categoryName?: string | null;
   priceMenu: PriceMenu;
   addons: SellableAddon[];
   removableIngredientsOf: (variantId: string) => RemovableIngredient[];
@@ -25,7 +27,7 @@ export function ItemPickerDialog({
   const [withoutIds, setWithoutIds] = useState<string[]>([]);
   const selectedVariant = variants.find((v) => v.id === variantId) ?? variants[0];
   const removable = removableIngredientsOf(selectedVariant.id);
-  const addons = addonsForItem(allAddons, item, selectedVariant.label);
+  const addons = addonsForItem(allAddons, { ...item, categoryName }, selectedVariant.label);
 
   const chosenAddons: CartLineAddon[] = addons
     .filter((addon) => (addonQuantities[addon.variantId] ?? 0) > 0)

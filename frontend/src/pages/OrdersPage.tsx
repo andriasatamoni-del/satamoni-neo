@@ -120,6 +120,7 @@ export function OrdersPage() {
         <ItemPickerDialog
           key={pickerItem.id}
           item={pickerItem}
+          categoryName={catalog.categories.find((c) => c.id === pickerItem.categoryId)?.name}
           priceMenu={priceMenu}
           addons={sellableAddons(catalog.addons, priceMenu)}
           removableIngredientsOf={catalog.removableIngredientsOf}

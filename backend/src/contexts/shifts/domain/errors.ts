@@ -85,3 +85,15 @@ export class ShortagePurchaseDescriptionRequiredError extends DomainError {
     super("لازم تكتب اتشرى إيه بالمبلغ الناقص");
   }
 }
+
+export class InvalidCashDrawerEntryLineError extends DomainError {
+  constructor() {
+    super("كل بند في الفاتورة لازم يكون ليه اسم وكمية أكبر من صفر وسعر مش بالسالب");
+  }
+}
+
+export class CashDrawerPurchaseItemNotFoundError extends DomainError {
+  constructor() {
+    super("الصنف ده مش موجود في المخزون كمادة خام");
+  }
+}

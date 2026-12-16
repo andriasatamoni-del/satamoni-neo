@@ -19,6 +19,9 @@ export class CashDrawerEntryRepository implements CashDrawerEntryRepositoryPort 
       amount: entry.amount,
       label: entry.label,
       notes: entry.notes,
+      lines: entry.lines,
+      vendor_name: entry.vendorName,
+      invoice_number: entry.invoiceNumber,
       created_by: entry.createdBy,
       created_at: entry.createdAt,
     });
@@ -42,6 +45,9 @@ export class CashDrawerEntryRepository implements CashDrawerEntryRepositoryPort 
       amount: Number(row.amount),
       label: row.label,
       notes: row.notes,
+      lines: row.lines ?? [],
+      vendorName: row.vendor_name,
+      invoiceNumber: row.invoice_number,
       createdBy: row.created_by,
       createdAt: row.created_at,
     });

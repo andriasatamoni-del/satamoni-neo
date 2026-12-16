@@ -1,3 +1,4 @@
+import { InventoryModule } from "../inventory/inventory.module";
 import { Module } from "@nestjs/common";
 import { IdentityAccessModule } from "../identity-access/identity-access.module";
 import { HrPayrollModule } from "../hr-payroll/hr-payroll.module";
@@ -24,7 +25,7 @@ import { ReconcileShiftHandler } from "./application/commands/reconcile-shift.ha
 import { ListShiftOrdersHandler } from "./application/queries/list-shift-orders.handler";
 
 @Module({
-  imports: [IdentityAccessModule, SettingsModule, HrPayrollModule, PurchasesModule],
+  imports: [IdentityAccessModule, SettingsModule, HrPayrollModule, PurchasesModule, InventoryModule],
   controllers: [ShiftsController],
   providers: [
     { provide: CASHIER_SHIFT_REPOSITORY, useClass: CashierShiftRepository },

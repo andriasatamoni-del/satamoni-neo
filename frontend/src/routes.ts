@@ -36,7 +36,11 @@ export interface StaffRoute {
   perm: readonly Permission[] | null;
   nav: NavEntry;
   hiddenFromNav?: boolean;
+  // يتشال من القائمة والرئيسية لو كل أدوار المستخدم من دول (الصلاحية نفسها بتفضل علشان شاشة الكاشير محتاجاها)
+  hiddenForRoles?: readonly string[];
 }
+
+const POS_ONLY = ["cashier"] as const;
 
 const P = PERMISSION;
 
@@ -50,7 +54,7 @@ export const STAFF_ROUTES = [
     nav: { label: "متابعة الطلبات", icon: ClockIcon },
   },
   { path: "/callcenter", perm: [P.ORDERS_CALLCENTER_CREATE], nav: { label: "الكول سنتر", icon: ChatBubbleIcon } },
-  { path: "/kds", perm: [P.KITCHEN_VIEW], nav: { label: "شاشة المطبخ", icon: FireIcon } },
+  { path: "/kds", perm: [P.KITCHEN_VIEW], hiddenForRoles: POS_ONLY, nav: { label: "شاشة المطبخ", icon: FireIcon } },
   {
     path: "/crm",
     perm: [P.CRM_FOLLOWUPS_VIEW, P.CRM_COMPLAINTS_VIEW],
@@ -66,6 +70,7 @@ export const STAFF_ROUTES = [
   {
     path: "/catalog",
     perm: [P.CATALOG_ITEMS_VIEW, P.CATALOG_ITEMS_MANAGE],
+    hiddenForRoles: POS_ONLY,
     nav: { label: "قائمة الطعام", icon: BookIcon },
   },
   {
@@ -163,6 +168,7 @@ export const STAFF_ROUTES = [
   },
   {
     path: "/printing",
+    hiddenForRoles: POS_ONLY,
     perm: [
       P.PRINTERS_VIEW,
       P.PRINTERS_MANAGE,
@@ -183,6 +189,7 @@ export const STAFF_ROUTES = [
   {
     path: "/pos-settings",
     perm: [P.POS_SETTINGS_VIEW, P.POS_SETTINGS_MANAGE],
+    hiddenForRoles: POS_ONLY,
     nav: { label: "إعدادات النظام", icon: GearIcon },
   },
 ] as const satisfies readonly StaffRoute[];
@@ -193,11 +200,20 @@ export function canOpenRoute(user: { permissions: readonly Permission[] } | null
   return route.perm === null ? !!user : can(user, ...route.perm);
 }
 
-export function navItemsFor(user: { permissions: readonly Permission[] } | null | undefined): NavItem[] {
-  return STAFF_ROUTES.filter((r) => !("hiddenFromNav" in r && r.hiddenFromNav) && canOpenRoute(user, r)).map((r) => ({ to: r.path, ...r.nav }));
+type NavUser = { permissions: readonly Permission[]; roles?: readonly string[] } | null | undefined;
+
+function hiddenForUser(user: NavUser, route: Pick<StaffRoute, "hiddenForRoles">): boolean {
+  const hidden = route.hiddenForRoles;
+  const roles = user?.roles ?? [];
+  return !!hidden && roles.length > 0 && roles.every((role) => hidden.includes(role));
 }
 
-export function canOpenPath(user: { permissions: readonly Permission[] } | null | undefined, path: string): boolean {
-  const route = STAFF_ROUTES.find((r) => r.path === path.split(/[?#]/)[0]);
-  return route ? canOpenRoute(user, route) : true;
+export function navItemsFor(user: NavUser): NavItem[] {
+  return STAFF_ROUTES.filter((r: StaffRoute) => !r.hiddenFromNav && !hiddenForUser(user, r) && canOpenRoute(user, r)).map((r) => ({ to: r.path, ...r.nav }));
+}
+
+// للبلاطات في الرئيسية: نفس قواعد القائمة
+export function canOpenPath(user: NavUser, path: string): boolean {
+  const route: StaffRoute | undefined = STAFF_ROUTES.find((r) => r.path === path.split(/[?#]/)[0]);
+  return route ? !hiddenForUser(user, route) && canOpenRoute(user, route) : true;
 }

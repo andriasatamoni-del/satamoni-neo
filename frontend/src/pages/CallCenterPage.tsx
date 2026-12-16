@@ -207,6 +207,7 @@ export function CallCenterPage() {
         <ItemPickerDialog
           key={pickerItem.id}
           item={pickerItem}
+          categoryName={catalog.categories.find((c) => c.id === pickerItem.categoryId)?.name}
           priceMenu="regular"
           addons={sellableAddons(catalog.addons, "regular")}
           removableIngredientsOf={catalog.removableIngredientsOf}

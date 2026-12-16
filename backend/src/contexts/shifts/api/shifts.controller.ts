@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
+import { INVENTORY_ITEM_REPOSITORY, type InventoryItemRepositoryPort } from "../../inventory/domain/ports/inventory-item-repository.port";
+import { Body, Controller, Get, Inject, Param, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import { OpenShiftHandler } from "../application/commands/open-shift.handler";
 import { CloseShiftHandler } from "../application/commands/close-shift.handler";
@@ -43,7 +44,8 @@ export class ShiftsController {
     private readonly listCashDrawerEntries: ListCashDrawerEntriesHandler,
     private readonly getShiftReconciliation: GetShiftReconciliationHandler,
     private readonly reconcileShift: ReconcileShiftHandler,
-    private readonly listShiftOrders: ListShiftOrdersHandler
+    private readonly listShiftOrders: ListShiftOrdersHandler,
+    @Inject(INVENTORY_ITEM_REPOSITORY) private readonly inventoryItems: InventoryItemRepositoryPort
   ) {}
 
   @BranchScoped()
@@ -141,6 +143,16 @@ export class ShiftsController {
     );
   }
 
+  // أصناف المواد الخام اللي الكاشير يقدر يختار منها في فاتورة المشترى (من غير صلاحية شاشة المخزون)
+  @Get("purchasable-items")
+  @RequirePermission(PERMISSION.SHIFTS_RECORD_CASH_ENTRY)
+  async purchasableItems() {
+    const items = await this.inventoryItems.list();
+    return items
+      .filter((item) => item.itemType === "raw" && !item.archivedAt)
+      .map((item) => ({ id: item.id, name: item.name, unit: item.unit, unitCost: item.unitCost }));
+  }
+
   @BranchScoped()
   @BranchResource("cashier_shifts")
   @Post(":id/cash-drawer-entries")
@@ -153,6 +165,9 @@ export class ShiftsController {
         amount: dto.amount,
         label: dto.label,
         notes: dto.notes,
+        vendorName: dto.vendorName,
+        invoiceNumber: dto.invoiceNumber,
+        items: dto.items,
         createdBy: req.user.id,
       })
     );
@@ -221,6 +236,9 @@ function toPublicCashDrawerEntry(entry: CashDrawerEntry) {
     amount: entry.amount,
     label: entry.label,
     notes: entry.notes,
+    vendorName: entry.vendorName,
+    invoiceNumber: entry.invoiceNumber,
+    lines: entry.lines,
     createdAt: entry.createdAt,
   };
 }

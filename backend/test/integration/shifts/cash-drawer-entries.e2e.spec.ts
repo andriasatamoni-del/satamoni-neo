@@ -9,6 +9,7 @@ import { accounts, journalEntries, journalEntryLines } from "../../../src/contex
 import { branches } from "../../../src/contexts/branches/infrastructure/persistence/branches.tables";
 import { users } from "../../../src/contexts/identity-access/infrastructure/persistence/identity-access.tables";
 import { cashDrawerEntries, cashierShifts } from "../../../src/contexts/shifts/infrastructure/persistence/shifts.tables";
+import { branchStockBalances, inventoryItems, stockMovements } from "../../../src/contexts/inventory/infrastructure/persistence/inventory.tables";
 import { truncate } from "../helpers/db";
 import type { Database } from "../../../src/shared/database/database.token";
 
@@ -68,6 +69,9 @@ describe("Shifts: مصروفات ومشتريات درج الكاشير", () => 
   afterAll(async () => {
     const db = app.get<Database>(DATABASE);
     await truncate(db, journalEntryLines, journalEntries);
+    await db.delete(stockMovements).where(eq(stockMovements.branch_id, branchId));
+    await db.delete(branchStockBalances).where(eq(branchStockBalances.branch_id, branchId));
+    await db.delete(inventoryItems).where(eq(inventoryItems.name, "طماطم-درج-جست"));
     await db.delete(accounts).where(inArray(accounts.id, [cashAccountId, expenseAccountId, inventoryAccountId]));
     await db.delete(cashDrawerEntries).where(eq(cashDrawerEntries.branch_id, branchId));
     await db.delete(cashierShifts).where(eq(cashierShifts.branch_id, branchId));
@@ -159,5 +163,56 @@ describe("Shifts: مصروفات ومشتريات درج الكاشير", () => 
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ entryType: "EXPENSE", amount: 10, label: "أي حاجة" });
     expect(res.status).toBe(409);
+  });
+
+  test("مشترى كفاتورة ببنود: الإجمالي من البنود، والصنف المخزني بيدخل المخزن", async () => {
+    const { InventoryItemRepository } = await import("../../../src/contexts/inventory/infrastructure/persistence/inventory-item.repository");
+    const { InventoryItem } = await import("../../../src/contexts/inventory/domain/inventory-item.aggregate");
+    const db = app.get<Database>(DATABASE);
+    const tomato = InventoryItem.register({ name: "طماطم-درج-جست", unit: "كجم", unitCost: 15, itemType: "raw" });
+    await new InventoryItemRepository(db).save(tomato);
+
+    const itemsRes = await request(app.getHttpServer()).get("/shifts/purchasable-items").set("Authorization", `Bearer ${adminToken}`);
+    expect(itemsRes.status).toBe(200);
+    expect(itemsRes.body).toEqual(expect.arrayContaining([expect.objectContaining({ id: tomato.id, unit: "كجم" })]));
+
+    const openRes = await request(app.getHttpServer()).post("/shifts/open").set("Authorization", `Bearer ${adminToken}`).send({ branchId, openingCash: 500 });
+    const shiftId = openRes.body.id;
+
+    const res = await request(app.getHttpServer())
+      .post(`/shifts/${shiftId}/cash-drawer-entries`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        entryType: "PURCHASE",
+        vendorName: "سوق العبور",
+        invoiceNumber: "A-17",
+        items: [
+          { description: "طماطم", inventoryItemId: tomato.id, quantity: 2.5, unitPrice: 20 },
+          { description: "أكياس", unit: "كيس", quantity: 3, unitPrice: 5 },
+        ],
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.amount).toBe(65);
+    expect(res.body.label).toBe("طماطم، أكياس");
+    expect(res.body.vendorName).toBe("سوق العبور");
+    expect(res.body.lines).toEqual([
+      expect.objectContaining({ description: "طماطم", inventoryItemId: tomato.id, unit: "كجم", quantity: 2.5, unitPrice: 20, lineTotal: 50 }),
+      expect.objectContaining({ description: "أكياس", inventoryItemId: null, unit: "كيس", quantity: 3, unitPrice: 5, lineTotal: 15 }),
+    ]);
+
+    const movements = await db.select().from(stockMovements).where(eq(stockMovements.reference_id, res.body.id));
+    expect(movements).toHaveLength(1);
+    expect(Number(movements[0].quantity_delta)).toBe(2.5);
+
+    const previewRes = await request(app.getHttpServer()).get(`/shifts/${shiftId}/preview`).set("Authorization", `Bearer ${adminToken}`);
+    expect(previewRes.body.cashPurchasesTotal).toBe(65);
+
+    const bad = await request(app.getHttpServer())
+      .post(`/shifts/${shiftId}/cash-drawer-entries`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ entryType: "EXPENSE", items: [{ description: "", quantity: 1, unitPrice: 5 }] });
+    expect(bad.status).toBe(400);
+
+    await request(app.getHttpServer()).post(`/shifts/${shiftId}/close`).set("Authorization", `Bearer ${adminToken}`).send({ actualCash: 435 });
   });
 });

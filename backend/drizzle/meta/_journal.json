@@ -316,6 +316,13 @@
       "when": 1797393829533,
       "tag": "0044_branch_treasury_cash",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797397309496,
+      "tag": "0045_cash_drawer_invoice_lines",
+      "breakpoints": true
     }
   ]
 }

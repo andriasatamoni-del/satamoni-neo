@@ -29,7 +29,7 @@ describe("sidebar per seeded role", () => {
       expect(paths).not.toContain(hidden);
     }
     expect(paths).toEqual(
-      expect.arrayContaining(["/", "/me", "/orders", "/catalog", "/printing"])
+      expect.arrayContaining(["/", "/me", "/orders", "/order-tracking"])
     );
   });
 
@@ -42,8 +42,7 @@ describe("sidebar per seeded role", () => {
     expect(canOpenPath(seededUser("kitchen"), "/orders")).toBe(false);
   });
 
-  it("cashier and branch manager reach the kitchen screen from the sidebar", () => {
-    expect(navPaths("cashier")).toContain("/kds");
+  it("branch manager reaches the kitchen screen from the sidebar", () => {
     expect(navPaths("branch_manager")).toContain("/kds");
   });
 
@@ -106,5 +105,15 @@ describe("route access", () => {
     const cashier = seededUser("cashier");
     const edited = { ...cashier, permissions: [...cashier.permissions, "accounting.view" as const] };
     expect(navItemsFor(edited).map((i) => i.to)).toContain("/accounting");
+  });
+
+  it("keeps back-office screens out of the cashier's menu and home tiles", () => {
+    const cashier = seededUser("cashier");
+    for (const path of ["/kds", "/catalog", "/printing", "/pos-settings"]) {
+      expect(navPaths("cashier"), path).not.toContain(path);
+      expect(canOpenPath(cashier, path), path).toBe(false);
+    }
+    expect(navPaths("cashier")).toEqual(expect.arrayContaining(["/orders", "/order-tracking"]));
+    expect(navPaths("admin")).toEqual(expect.arrayContaining(["/kds", "/catalog", "/printing", "/pos-settings"]));
   });
 });

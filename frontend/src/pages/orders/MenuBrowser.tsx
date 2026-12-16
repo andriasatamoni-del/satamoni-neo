@@ -31,7 +31,11 @@ export function MenuBrowser({
   const selectedLine = cart.selectedLine;
   const selectedItem = selectedLine?.variantId ? catalog.items.find((it) => it.variants.some((v) => v.id === selectedLine.variantId)) : undefined;
   const selectedLabel = selectedItem?.variants.find((v) => v.id === selectedLine?.variantId)?.label;
-  const addons = addonsForItem(sellableAddons(catalog.addons, priceMenu), selectedItem, selectedLabel);
+  const addons = addonsForItem(
+    sellableAddons(catalog.addons, priceMenu),
+    selectedItem && { ...selectedItem, categoryName: catalog.categories.find((c) => c.id === selectedItem.categoryId)?.name },
+    selectedLabel
+  );
 
   const removable = selectedLine?.variantId ? catalog.removableIngredientsOf(selectedLine.variantId) : [];
   if (selectedLine && (addons.length > 0 || removable.length > 0)) {

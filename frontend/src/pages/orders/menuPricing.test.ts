@@ -83,3 +83,37 @@ describe("addonsForItem", () => {
     expect(addonsForItem(all, undefined, undefined)).toHaveLength(3);
   });
 });
+
+describe("addon matching by name when the addon has no categories or size set", () => {
+  const addon = (name: string) => ({ menuItemId: name, variantId: name, name, salePrice: 10, categoryIds: [], sizeLabel: null });
+  const ADDONS = [
+    addon("اضافة بسطرمة (بيتزا وسط)"),
+    addon("اضافة بسطرمة (فطير كبير)"),
+    addon("إضافة وش بيتزا (مخصوص) (كبير)"),
+    addon("اضافة جبنة كيري (فطير M)"),
+    addon("اضافة حشو للاطراف (Medium)"),
+    addon("صوص زيادة"),
+  ];
+  const pizza = { categoryId: "c-pizza", name: "بيتزا بسطرمة", categoryName: "البيتزا", variants: [{ id: "m", label: "وسط", price: 150, talabatPrice: 0 }, { id: "l", label: "كبير", price: 220, talabatPrice: 0 }] };
+  const pie = { categoryId: "c-pie", name: "مشكل جبن", categoryName: "الفطير الحادق", variants: [{ id: "m", label: "وسط", price: 100, talabatPrice: 0 }, { id: "l", label: "كبير", price: 150, talabatPrice: 0 }] };
+  const names = (list: { name: string }[]) => list.map((a) => a.name);
+
+  it("shows a medium pizza only medium and pizza add-ons", () => {
+    expect(names(addonsForItem(ADDONS, pizza, "وسط"))).toEqual(["اضافة بسطرمة (بيتزا وسط)", "اضافة حشو للاطراف (Medium)", "صوص زيادة"]);
+  });
+
+  it("shows a large pizza only large pizza add-ons", () => {
+    expect(names(addonsForItem(ADDONS, pizza, "كبير"))).toEqual(["إضافة وش بيتزا (مخصوص) (كبير)", "صوص زيادة"]);
+  });
+
+  it("matches M/L sizes for pies", () => {
+    expect(names(addonsForItem(ADDONS, pie, "وسط"))).toEqual(["اضافة جبنة كيري (فطير M)", "اضافة حشو للاطراف (Medium)", "صوص زيادة"]);
+  });
+});
+
+describe("sellableVariants order", () => {
+  it("puts medium before large whatever the stored order", () => {
+    const item = { variants: [{ id: "l", label: "كبير", price: 220, talabatPrice: 250 }, { id: "m", label: "وسط", price: 150, talabatPrice: 170 }] } as never;
+    expect(sellableVariants(item, "regular").map((v) => v.label)).toEqual(["وسط", "كبير"]);
+  });
+});
