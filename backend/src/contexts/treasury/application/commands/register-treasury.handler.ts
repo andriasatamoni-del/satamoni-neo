@@ -32,11 +32,15 @@ export class RegisterTreasuryHandler {
       ? await this.posting.companyFor({ branchId: command.branchId })
       : await this.posting.companyFor({ companyId: command.companyId });
     const code = `${command.kind === "MAIN" ? "TRSY" : "BANK"}-${randomUUID().slice(0, 8).toUpperCase()}`;
-    const account = Account.register({ code, name: command.name, accountType: "ASSET", isSystemAccount: true, companyId });
+    const parentAccountId = await this.posting.cashParentAccountId(companyId);
+    const account = Account.register({ code, name: command.name, accountType: "ASSET", isSystemAccount: true, companyId, parentAccountId });
     await this.accounts.save(account);
 
     const treasury = Treasury.register({ name: command.name, kind: command.kind, branchId: command.branchId, accountId: account.id, companyId });
     await this.treasuries.save(treasury);
+    if (treasury.kind === "MAIN" && command.branchId) {
+      await this.posting.linkBranchCashAccount(companyId, command.branchId, account.id);
+    }
     return treasury;
   }
 }

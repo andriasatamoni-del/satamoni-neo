@@ -217,7 +217,7 @@ export const companyPostingAccounts = pgTable("company_posting_accounts", {
       columns: [table.branch_id],
       foreignColumns: [branches.id],
       name: "company_posting_accounts_branch_id_fkey"
-    }),
+    }).onDelete("cascade"),
   foreignKey({
       columns: [table.account_id],
       foreignColumns: [accounts.id],

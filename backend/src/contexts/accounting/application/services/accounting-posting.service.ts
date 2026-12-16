@@ -6,7 +6,7 @@ import {
   type PostingAccountResolverPort,
   type PostingContext,
 } from "../../domain/ports/posting-account-resolver.port";
-import { postingRoleDefinition, type PostingRole } from "../../domain/posting-role";
+import { POSTING_ROLE, postingRoleDefinition, type PostingRole } from "../../domain/posting-role";
 import type { Account } from "../../domain/account.aggregate";
 import type { JournalEntry } from "../../domain/journal-entry.aggregate";
 import { AccountingNotConfiguredError } from "../../domain/errors";
@@ -37,6 +37,22 @@ export class AccountingPostingService {
 
   companyFor(context: PostingContext): Promise<string> {
     return this.resolver.companyFor(context);
+  }
+
+  // الحساب الأب اللي تتحط تحته حسابات الخزن والبنوك: أب حساب النقدية المربوط للشركة، وإلا "1.1.1" في الدليل الافتراضي
+  async cashParentAccountId(companyId: string): Promise<string | null> {
+    const cash = await this.resolver.resolve(POSTING_ROLE.CASH, companyId, null);
+    if (cash?.parentAccountId) return cash.parentAccountId;
+    return (await this.accounts.findByCode(companyId, "1.1.1"))?.id ?? null;
+  }
+
+  // خزينة الفرع الرئيسية هي نقدية الفرع: مبيعات الكاش ومصروفات الفرع وسدادات الموردين كلها تتقيّد على حسابها.
+  // ما بنغيّرش ربط موجود للفرع ده لو المحاسب حدده بنفسه.
+  async linkBranchCashAccount(companyId: string, branchId: string, accountId: string): Promise<boolean> {
+    const mappings = await this.resolver.listMappings(companyId);
+    if (mappings.some((m) => m.role === POSTING_ROLE.CASH && m.branchId === branchId)) return false;
+    await this.resolver.setMapping({ companyId, role: POSTING_ROLE.CASH, branchId, accountId, updatedBy: null });
+    return true;
   }
 
   async resolveAccount(role: PostingRole, context: PostingContext): Promise<Account | null> {

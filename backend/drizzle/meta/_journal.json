@@ -309,6 +309,13 @@
       "when": 1797364398715,
       "tag": "0043_accountant_branches_view",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797393829533,
+      "tag": "0044_branch_treasury_cash",
+      "breakpoints": true
     }
   ]
 }

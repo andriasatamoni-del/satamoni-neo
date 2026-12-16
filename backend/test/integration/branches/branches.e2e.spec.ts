@@ -8,6 +8,8 @@ import { DATABASE } from "../../../src/shared/database/database.module";
 import { branches } from "../../../src/contexts/branches/infrastructure/persistence/branches.tables";
 import { users } from "../../../src/contexts/identity-access/infrastructure/persistence/identity-access.tables";
 import { treasuries } from "../../../src/contexts/treasury/infrastructure/persistence/treasury.tables";
+import { journalEntries, journalEntryLines } from "../../../src/contexts/accounting/infrastructure/persistence/accounting.tables";
+import { truncate } from "../helpers/db";
 import type { Database } from "../../../src/shared/database/database.token";
 
 describe("Branches - /branches (e2e ضد تطبيق حقيقي كامل)", () => {
@@ -44,6 +46,8 @@ describe("Branches - /branches (e2e ضد تطبيق حقيقي كامل)", () =>
     // POST /branches بينشر BranchRegisteredEvent دلوقتي، اللي Treasury context بيسمع له وبينشئ خزينة
     // رئيسية مربوطة بالفرع (treasuries.branch_id FK) - لازم تتشال قبل الفرع نفسه
     await db.delete(treasuries);
+    // نقدية الفرع بقت على حساب خزينته، فقيود باقي التستات بقت مربوطة بفروعها؛ زي باقي تستات المحاسبة بنفرّغ القيود
+    await truncate(db, journalEntryLines, journalEntries);
     await db.delete(branches);
     await db.delete(users).where(eq(users.email, "admin-branches@jest.test"));
     await app.close();
