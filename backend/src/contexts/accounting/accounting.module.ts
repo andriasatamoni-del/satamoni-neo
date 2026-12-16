@@ -42,6 +42,9 @@ import { PostOrderSaleJournalEntryHandler } from "./application/commands/post-or
 import { PostOrderCancellationJournalEntryHandler } from "./application/commands/post-order-cancellation-journal-entry.handler";
 import { PostPayrollJournalEntryHandler } from "./application/commands/post-payroll-journal-entry.handler";
 import { PostShiftVarianceJournalEntryHandler } from "./application/commands/post-shift-variance-journal-entry.handler";
+import { PostShiftShortageAdvanceJournalEntryHandler } from "./application/commands/post-shift-shortage-advance-journal-entry.handler";
+import type { ShiftShortageChargedEvent } from "../shifts/domain/events/shift-shortage-charged.event";
+import type { PayrollAdjustmentCancelledEvent } from "../hr-payroll/domain/events/payroll-adjustment-cancelled.event";
 import { PostGoodsReceiptApJournalEntryHandler } from "./application/commands/post-goods-receipt-ap-journal-entry.handler";
 import { PostDriverSettlementVarianceJournalEntryHandler } from "./application/commands/post-driver-settlement-variance-journal-entry.handler";
 import { PostDriverWageJournalEntryHandler } from "./application/commands/post-driver-wage-journal-entry.handler";
@@ -106,6 +109,7 @@ import type { PurchaseConfirmedEvent } from "../purchases/domain/events/purchase
     PostOrderCancellationJournalEntryHandler,
     PostPayrollJournalEntryHandler,
     PostShiftVarianceJournalEntryHandler,
+    PostShiftShortageAdvanceJournalEntryHandler,
     PostGoodsReceiptApJournalEntryHandler,
     PostDriverSettlementVarianceJournalEntryHandler,
     PostDriverWageJournalEntryHandler,
@@ -153,6 +157,7 @@ export class AccountingModule implements OnModuleInit {
     private readonly postOrderCancellationJournalEntry: PostOrderCancellationJournalEntryHandler,
     private readonly postPayrollJournalEntry: PostPayrollJournalEntryHandler,
     private readonly postShiftVarianceJournalEntry: PostShiftVarianceJournalEntryHandler,
+    private readonly postShiftShortageAdvanceJournalEntry: PostShiftShortageAdvanceJournalEntryHandler,
     private readonly postGoodsReceiptApJournalEntry: PostGoodsReceiptApJournalEntryHandler,
     private readonly postDriverSettlementVarianceJournalEntry: PostDriverSettlementVarianceJournalEntryHandler,
     private readonly postDriverWageJournalEntry: PostDriverWageJournalEntryHandler,
@@ -186,6 +191,8 @@ export class AccountingModule implements OnModuleInit {
       this.postShiftVarianceJournalEntry.handle(event),
       { critical: true }
     );
+    this.eventBus.subscribe<ShiftShortageChargedEvent>("ShiftShortageCharged", (event) => this.postShiftShortageAdvanceJournalEntry.handle(event), { critical: true });
+    this.eventBus.subscribe<PayrollAdjustmentCancelledEvent>("PayrollAdjustmentCancelled", (event) => this.postShiftShortageAdvanceJournalEntry.reverse(event), { critical: true });
     this.eventBus.subscribe<GoodsReceiptConfirmedEvent>("GoodsReceiptConfirmed", (event) =>
       this.postGoodsReceiptApJournalEntry.handle(event),
       { critical: true }
