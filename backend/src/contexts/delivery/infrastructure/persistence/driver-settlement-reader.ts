@@ -35,7 +35,7 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
     let codExpected = 0;
     let codCollected = 0;
     for (const row of rows) {
-      if (row.method_kind === "cash") {
+      if (isCashOnDelivery(row.method_kind)) {
         codExpected += Number(row.total);
         codCollected += Number(row.collected_amount ?? row.total);
       }
@@ -74,7 +74,7 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
         pendingCash: 0,
       };
       existing.pendingOrderCount += 1;
-      if (row.method_kind === "cash") existing.pendingCash += Number(row.total);
+      if (isCashOnDelivery(row.method_kind)) existing.pendingCash += Number(row.total);
       byDriver.set(row.driver_id, existing);
     }
     return [...byDriver.values()].sort((a, b) => a.driverName.localeCompare(b.driverName));
@@ -122,7 +122,7 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
       collected: r.settlement_id !== null,
     }));
 
-    const cashOrders = dayOrders.filter((o) => o.paymentKind === "cash");
+    const cashOrders = dayOrders.filter((o) => isCashOnDelivery(o.paymentKind));
     return {
       driverId,
       driverName: driver.name,
@@ -136,4 +136,9 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
       cashCollectedCount: cashOrders.filter((o) => o.collected).length,
     };
   }
+}
+
+// طلب دليفري من غير طريقة دفع متسجّلة = كاش عند الاستلام (نفس قيد البيع اللي بيروح للنقدية)
+function isCashOnDelivery(kind: string | null): boolean {
+  return kind === null || kind === "cash";
 }

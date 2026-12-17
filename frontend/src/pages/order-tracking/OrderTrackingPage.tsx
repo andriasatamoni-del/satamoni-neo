@@ -185,7 +185,7 @@ export function OrderTrackingPage() {
   );
 }
 
-interface RowPermissions {
+export interface RowPermissions {
   kitchen: boolean;
   manageOrders: boolean;
   manageAssignments: boolean;
@@ -266,7 +266,7 @@ function TrackingRow({
   );
 }
 
-function RowActions({
+export function RowActions({
   order,
   permissions,
   drivers,
@@ -323,7 +323,7 @@ function RowActions({
 
 type TrackingActions = ReturnType<typeof useTrackingActions>;
 
-function useTrackingActions(onDone: () => void) {
+export function useTrackingActions(onDone: () => void) {
   const mutation = useMutation({
     mutationFn: async (steps: Array<{ path: string; method: "PATCH" | "POST"; body: Record<string, unknown> }>) => {
       for (const step of steps) await apiRequest(step.path, { method: step.method, body: step.body });
