@@ -323,6 +323,13 @@
       "when": 1797397309496,
       "tag": "0045_cash_drawer_invoice_lines",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797468690581,
+      "tag": "0046_cashier_delivery_dispatch",
+      "breakpoints": true
     }
   ]
 }
