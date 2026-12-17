@@ -17,6 +17,7 @@
     "import:menu": "pnpm --filter satamoni-neo-backend import:menu",
     "seed:demo": "pnpm --filter satamoni-neo-backend seed:demo",
     "seed:stock": "pnpm --filter satamoni-neo-backend seed:stock",
+    "seed:accounts": "pnpm --filter satamoni-neo-backend seed:accounts",
     "dev:backend": "pnpm --filter satamoni-neo-backend start:dev",
     "dev:frontend": "pnpm --filter satamoni-neo-frontend dev",
     "build": "pnpm -r build",

@@ -38,13 +38,13 @@ async function main() {
       await movements.recordMovement(movement, { allowNegativeBalance: true });
       topped++;
     }
-    console.log(`✅ تم: ${topped} مادة خام اتكمّل رصيدها لـ ${TARGET} (من ${items.length} مادة خام) في فرع الكاشير التجريبي.`);
+    console.log(`OK: ${topped} of ${items.length} raw items topped up to ${TARGET} on the trial cashier branch.`);
   } finally {
     await closeScriptDb(db);
   }
 }
 
 main().catch((err) => {
-  console.error("❌ فشل:", err instanceof Error ? err.message : err);
+  console.error("FAILED:", err instanceof Error ? err.message : err);
   process.exit(1);
 });
