@@ -16,6 +16,7 @@
     "import:menu": "ts-node scripts/dev/import-menu-workbook.ts",
     "seed:demo": "ts-node scripts/dev/seed-demo.ts",
     "seed:shifts": "ts-node scripts/dev/seed-shifts.ts",
+    "seed:stock": "ts-node scripts/dev/seed-stock.ts",
     "verify-encrypted-backup": "ts-node scripts/backup/verify-encrypted-backup.ts",
     "test": "pnpm run test:unit && pnpm run test:integration",
     "test:unit": "jest --runInBand",
