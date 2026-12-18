@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq, gte, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { DATABASE, type Database } from "../../../../shared/database/database.token";
 import { DriverNotFoundError } from "../../domain/errors";
 import { DRIVER_ORDER_BONUS_EGP } from "../../domain/driver-bonus-policy";
@@ -27,8 +27,9 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
       .where(
         and(
           eq(deliveryAssignments.driver_id, driverId),
-          eq(deliveryAssignments.status, "DELIVERED"),
-          isNull(deliveryAssignments.settlement_id)
+          inArray(deliveryAssignments.status, SETTLEABLE_STATUSES),
+          isNull(deliveryAssignments.settlement_id),
+          ne(orders.status, "cancelled")
         )
       );
 
@@ -60,8 +61,9 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
       .where(
         and(
           eq(deliveryAssignments.branch_id, branchId),
-          eq(deliveryAssignments.status, "DELIVERED"),
-          isNull(deliveryAssignments.settlement_id)
+          inArray(deliveryAssignments.status, SETTLEABLE_STATUSES),
+          isNull(deliveryAssignments.settlement_id),
+          ne(orders.status, "cancelled")
         )
       );
 
@@ -137,6 +139,9 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
     };
   }
 }
+
+// التحصيل المجمّع بيتعمل لما الطيار يرجع: الأوردرات اللي لسه "في الطريق" بتتحسب معاه وبتتعلّم اتسلّمت وقت التسوية
+const SETTLEABLE_STATUSES = ["OUT_FOR_DELIVERY", "DELIVERED"];
 
 // طلب دليفري من غير طريقة دفع متسجّلة = كاش عند الاستلام (نفس قيد البيع اللي بيروح للنقدية)
 function isCashOnDelivery(kind: string | null): boolean {

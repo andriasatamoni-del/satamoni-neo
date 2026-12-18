@@ -344,6 +344,13 @@
       "when": 1797581724992,
       "tag": "0048_default_payment_methods",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797582352469,
+      "tag": "0049_backfill_open_order_numbers",
+      "breakpoints": true
     }
   ]
 }

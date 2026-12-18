@@ -20,6 +20,8 @@ import { EventBusService } from "../../../../shared/events/event-bus.service";
 import { DRIVER_ORDER_BONUS_EGP } from "../../domain/driver-bonus-policy";
 import { GetPosSettingsHandler } from "../../../settings/application/queries/get-pos-settings.handler";
 import { TransactionService } from "../../../../shared/database/transaction-context";
+import { OrderStatusChangedEvent } from "../../../orders/domain/events/order-status-changed.event";
+import type { Order } from "../../../orders/domain/order.aggregate";
 
 export interface RegisterDriverSettlementCommand {
   driverId: string;
@@ -55,16 +57,20 @@ export class RegisterDriverSettlementHandler {
     if (!(await this.drivers.findById(command.driverId))) throw new DriverNotFoundError();
 
     const driverAssignments = (await this.assignments.list({ driverId: command.driverId })).filter(
-      (a) => a.status === "DELIVERED" && !a.settlementId
+      // OUT_FOR_DELIVERY كمان: الكاشير بيحصّل من الطيار لما يرجع، فالأوردرات اللي معاه بتتقفل "اتسلّمت" هنا
+      (a) => (a.status === "DELIVERED" || a.status === "OUT_FOR_DELIVERY") && !a.settlementId
     );
     if (driverAssignments.length === 0) throw new NothingToSettleError();
 
     const candidates: (DriverSettlementCandidateOrder & { assignmentId: string })[] = [];
+    const candidateOrders = new Map<string, Order>();
     for (const assignment of driverAssignments) {
       const order = await this.orders.findById(assignment.orderId);
-      if (!order) continue;
+      if (!order || order.status === "cancelled") continue;
+      candidateOrders.set(assignment.id, order);
       const paymentMethod = order.paymentMethodId ? await this.paymentMethods.findById(order.paymentMethodId) : null;
-      const isCash = paymentMethod?.kind === "cash";
+      // من غير طريقة دفع = كاش عند الاستلام (نفس قيد البيع ونفس قارئ التسويات)
+      const isCash = !paymentMethod || paymentMethod.kind === "cash";
       candidates.push({
         assignmentId: assignment.id,
         isCash,
@@ -89,8 +95,17 @@ export class RegisterDriverSettlementHandler {
 
     for (const candidate of candidates) {
       const assignment = driverAssignments.find((a) => a.id === candidate.assignmentId)!;
+      if (assignment.status === "OUT_FOR_DELIVERY") assignment.updateStatus("DELIVERED");
       assignment.assignToSettlement(settlement.id);
       await this.assignments.save(assignment);
+
+      const order = candidateOrders.get(candidate.assignmentId)!;
+      if (order.status !== "completed") {
+        const previousStatus = order.status;
+        order.setStatus("completed");
+        await this.orders.save(order);
+        await this.eventBus.publish(new OrderStatusChangedEvent(order.id, order.branchId, order.orderType, previousStatus, order.status));
+      }
     }
 
     if (settlement.handoverVariance !== 0) {
