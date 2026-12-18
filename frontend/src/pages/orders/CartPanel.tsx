@@ -20,6 +20,7 @@ export function CartPanel({
   branchSelected,
   isSubmitting,
   error,
+  submitLabel = "تسجيل الطلب",
 }: {
   cart: Cart;
   draft: OrderDraft;
@@ -28,6 +29,7 @@ export function CartPanel({
   branchSelected: boolean;
   isSubmitting: boolean;
   error: string | null;
+  submitLabel?: string;
 }) {
   const customerProblem = missingCustomerDetails(draft);
   return (
@@ -69,7 +71,7 @@ export function CartPanel({
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{error}</p>}
 
         <Button type="submit" className="w-full" disabled={isSubmitting || cart.lines.length === 0 || !branchSelected || !!customerProblem}>
-          {isSubmitting ? "بيتسجّل..." : "تسجيل الطلب"}
+          {isSubmitting ? "بيتسجّل..." : submitLabel}
         </Button>
         {!branchSelected && <p className="text-center text-xs text-amber-600">اختار الفرع الأول</p>}
         {branchSelected && customerProblem && <p className="text-center text-xs text-amber-600">{customerProblem}</p>}

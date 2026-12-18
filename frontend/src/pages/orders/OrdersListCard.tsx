@@ -14,6 +14,8 @@ import { useListState } from "../../shared/ui/useListState";
 import { formatClock, formatPrice, labelOf, ORDER_TYPES, orderTypeLabel, SOURCE_LABELS, STATUS_LABELS } from "./posLabels";
 import type { Order, OrderLine } from "./posTypes";
 import { CancelOrderDialog, isCancellable } from "./CancelOrderDialog";
+import { OrderDetailsDialog } from "./OrderDetailsDialog";
+import { canEditOrder } from "./editOrder";
 import { DriverCollectionDialog } from "./DriverCollectionDialog";
 import { can } from "../../shared/auth/roles";
 import { PERMISSION } from "../../shared/auth/permissions";
@@ -42,11 +44,13 @@ export function OrdersListCard({
   branchId,
   canManageOrders,
   describeOrderLine,
+  onEditOrder,
 }: {
   listState: OrdersListState;
   branchId: string;
   canManageOrders: boolean;
   describeOrderLine: (line: OrderLine) => string;
+  onEditOrder?: (order: Order) => void;
 }) {
   const queryClient = useQueryClient();
   const live = useOrderLiveUpdates(branchId);
@@ -56,6 +60,7 @@ export function OrdersListCard({
   const newOrders = useIncomingOrders(ordersQuery.data ? orders : undefined);
   const [cancelling, setCancelling] = useState<Order | null>(null);
   const [collecting, setCollecting] = useState(false);
+  const [viewing, setViewing] = useState<Order | null>(null);
   const { user } = useAuth();
   const dispatchPermissions = {
     kitchen: false,
@@ -122,7 +127,7 @@ export function OrdersListCard({
               const stage = trackedOrder?.stage ?? stageOf(order);
               const viaDriver = order.orderType === "delivery" && !!trackedOrder && dispatchPermissions.manageAssignments;
               return (
-              <TR key={order.id}>
+              <TR key={order.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setViewing(order)} title="اضغط لعرض الأوردر">
                 <TD><OrderTypeBadges order={order} /></TD>
                 <TD className="max-w-xs"><OrderContents order={order} describeOrderLine={describeOrderLine} /></TD>
                 <TD className="font-bold text-slate-900">{formatPrice(order.total)}</TD>
@@ -130,7 +135,7 @@ export function OrdersListCard({
                   <Badge tone={STAGE_TONES[stage]}>{STAGE_LABELS[stage]}</Badge>
                   {trackedOrder?.assignment && <p className="mt-1 text-xs text-slate-500">🛵 {trackedOrder.assignment.driverName}</p>}
                 </TD>
-                <TD>
+                <TD onClick={(e) => e.stopPropagation()}>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {viaDriver && trackedOrder && (
                       <RowActions order={trackedOrder} permissions={dispatchPermissions} drivers={branchDrivers} actions={dispatchActions} />
@@ -170,6 +175,30 @@ export function OrdersListCard({
             queryClient.invalidateQueries({ queryKey: ["delivery"] });
             queryClient.invalidateQueries({ queryKey: ["orders"] });
           }}
+        />
+      )}
+      {viewing && (
+        <OrderDetailsDialog
+          order={viewing}
+          statusLabel={STAGE_LABELS[tracked.get(viewing.id)?.stage ?? stageOf(viewing)]}
+          describeOrderLine={describeOrderLine}
+          onEdit={
+            canManageOrders && onEditOrder && canEditOrder(viewing)
+              ? () => {
+                  onEditOrder(viewing);
+                  setViewing(null);
+                }
+              : undefined
+          }
+          onCancel={
+            canManageOrders && isCancellable(viewing)
+              ? () => {
+                  setCancelling(viewing);
+                  setViewing(null);
+                }
+              : undefined
+          }
+          onClose={() => setViewing(null)}
         />
       )}
       {cancelling && (

@@ -14,6 +14,7 @@ import {
   TalabatPriceMissingForOrderError,
   InvalidOrderItemError,
   DeliveryAreaNotFoundForOrderError,
+  OrderNotFoundError,
 } from "../../domain/errors";
 import { DELIVERY_AREA_REPOSITORY, type DeliveryAreaRepositoryPort } from "../../../branches/domain/ports/delivery-area-repository.port";
 import { CUSTOMER_REPOSITORY, type CustomerRepositoryPort } from "../../../customers/domain/ports/customer-repository.port";
@@ -33,6 +34,7 @@ import { EventBusService } from "../../../../shared/events/event-bus.service";
 import { OrderRegisteredEvent } from "../../domain/events/order-registered.event";
 import { TransactionService } from "../../../../shared/database/transaction-context";
 import { InsufficientStockError } from "../../../inventory/domain/errors";
+import { CancelOrderHandler } from "./cancel-order.handler";
 
 export interface RegisterOrderCommand {
   branchId: string;
@@ -60,7 +62,10 @@ export interface RegisterOrderCommand {
   deliveryAreaId?: string | null;
   deliveryFee?: number;
   expectedDeliveryAt?: Date | null;
+  replacesOrderId?: string | null;
 }
+
+export const ORDER_EDIT_CANCELLATION_REASON = "تعديل أوردر";
 
 @Injectable()
 export class RegisterOrderHandler {
@@ -74,7 +79,8 @@ export class RegisterOrderHandler {
     @Inject(CUSTOMER_REPOSITORY) private readonly customers: CustomerRepositoryPort,
     @Inject(DELIVERY_AREA_REPOSITORY) private readonly deliveryAreas: DeliveryAreaRepositoryPort,
     private readonly eventBus: EventBusService,
-    private readonly tx: TransactionService
+    private readonly tx: TransactionService,
+    private readonly cancelOrder: CancelOrderHandler
   ) {}
 
   async execute(command: RegisterOrderCommand): Promise<Order> {
@@ -86,6 +92,19 @@ export class RegisterOrderHandler {
       await this.tx.advisoryLock(`order-client-request:${command.clientRequestId}`);
       const existing = await this.orders.findByClientRequestId(command.clientRequestId);
       if (existing) return existing;
+    }
+
+    // تعديل أوردر = إلغاء القديم (مسار الإلغاء العادي: مخزون + قيد عكسي) وتسجيل الجديد بنفس الرقم. لو التسجيل
+    // الجديد وقع (مخزون/صنف موقوف) الـ transaction كلها بترجع والقديم بيفضل زي ما هو.
+    let carriedOrderNumber: number | null = null;
+    let carriedDeliveryFee: number | undefined;
+    if (command.replacesOrderId) {
+      const replaced = await this.orders.findById(command.replacesOrderId);
+      if (!replaced || replaced.branchId !== command.branchId) throw new OrderNotFoundError();
+      carriedOrderNumber = replaced.orderNumber;
+      // التعديل بيحافظ على رسوم التوصيل اللي اتحسبت للأوردر الأصلي (من غير ما يحتاج صلاحية تعديل الرسوم)
+      if (replaced.orderType === "delivery") carriedDeliveryFee = replaced.deliveryFee;
+      await this.cancelOrder.execute({ orderId: replaced.id, reason: ORDER_EDIT_CANCELLATION_REASON, cancelledBy: command.createdBy ?? null });
     }
 
     const resolvedItems: OrderLineInput[] = [];
@@ -173,8 +192,9 @@ export class RegisterOrderHandler {
     }
 
     const customerContact = await this.resolveCustomerContact(command);
-    const delivery = await this.resolveDelivery(command);
+    const delivery = await this.resolveDelivery({ ...command, deliveryFee: command.deliveryFee ?? carriedDeliveryFee });
     const order = Order.register({ ...command, ...customerContact, ...delivery, items: resolvedItems });
+    if (carriedOrderNumber !== null) order.assignOrderNumber(carriedOrderNumber);
     await this.orders.save(order);
 
     let costOfGoodsSold = 0;

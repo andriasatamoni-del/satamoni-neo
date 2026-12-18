@@ -68,4 +68,46 @@ describe("Orders: manager cancellation with a reason (strict accounting)", () =>
     expect(completed.status).toBe(200);
     expect((await cancel(created.body.id, world.tokens.managerA, { reason: "العميل لغى الطلب" })).status).toBe(409);
   });
+
+  test("editing an order cancels the old one and the replacement keeps its order number, all or nothing", async () => {
+    const stockBefore = await stockOf(world, world.branchA);
+    const created = await createOrder(world, world.tokens.cashierA, { quantity: 2 });
+    expect(created.status).toBe(201);
+    const original = created.body as { id: string; orderNumber: number };
+    expect(original.orderNumber).toBeGreaterThanOrEqual(100);
+    const stockAfterOriginal = await stockOf(world, world.branchA);
+
+    const edit = (token: string, quantity: number) =>
+      request(world.http())
+        .post("/orders")
+        .set(auth(token))
+        .send({
+          branchId: world.branchA,
+          orderType: "takeaway",
+          items: [{ variantId: world.variantId, quantity }],
+          paymentMethodId: world.cashMethodId,
+          replacesOrderId: original.id,
+        });
+
+    // الكاشير من غير orders.manage ميقدرش يعدّل (التعديل بيلغي)
+    expect((await edit(world.tokens.cashierA, 1)).status).toBe(403);
+
+    const replaced = await edit(world.tokens.managerA, 1);
+    expect(replaced.status).toBe(201);
+    expect(replaced.body.id).not.toBe(original.id);
+    expect(replaced.body.orderNumber).toBe(original.orderNumber);
+
+    const [old] = await world.db.select({ status: orders.status, reason: orders.cancellation_reason }).from(orders).where(eq(orders.id, original.id));
+    expect(old).toEqual({ status: "cancelled", reason: "تعديل أوردر" });
+    // المخزون: القديم رجع كله والجديد استهلك نص الكمية
+    const perUnit = (stockBefore - stockAfterOriginal) / 2;
+    expect(await stockOf(world, world.branchA)).toBeCloseTo(stockBefore - perUnit, 6);
+    expect(await ledgerImbalance(world)).toBe(0);
+
+    // تعديل أوردر ملغي بالفعل بيفشل كله ومفيش أوردر جديد بيتسجّل
+    const ordersBefore = await world.db.select({ id: orders.id }).from(orders).where(eq(orders.branch_id, world.branchA));
+    expect((await edit(world.tokens.managerA, 1)).status).toBe(409);
+    const ordersAfter = await world.db.select({ id: orders.id }).from(orders).where(eq(orders.branch_id, world.branchA));
+    expect(ordersAfter).toHaveLength(ordersBefore.length);
+  });
 });

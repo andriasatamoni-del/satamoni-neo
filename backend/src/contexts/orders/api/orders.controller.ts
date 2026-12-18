@@ -104,6 +104,10 @@ export class OrdersController {
 }
 
 function assertMayPlace(dto: RegisterOrderDto, user: AuthenticatedUser): void {
+  // تعديل الأوردر بيلغي القديم، فمحتاج نفس صلاحية الإلغاء
+  if (dto.replacesOrderId && !user.permissions.has(PERMISSION.ORDERS_MANAGE)) {
+    throw new ForbiddenException("مش مسموحلك تعدّل أو تلغي طلبات");
+  }
   if (dto.source === "callcenter" && !user.permissions.has(PERMISSION.ORDERS_CALLCENTER_CREATE)) {
     throw new ForbiddenException("مش مسموحلك تسجّل طلبات الكول سنتر");
   }

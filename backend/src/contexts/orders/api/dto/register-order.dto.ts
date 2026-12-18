@@ -60,4 +60,6 @@ export class RegisterOrderDto {
   @IsOptional() @IsUUID() deliveryAreaId?: string;
   @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(10000) deliveryFee?: number;
   @IsOptional() @IsDateString() expectedDeliveryAt?: string;
+  /** تعديل أوردر: الأوردر القديم بيتلغي (بيرجّع المخزون ويعكس القيد) والجديد بياخد نفس رقمه، في نفس الـ transaction */
+  @IsOptional() @IsUUID() replacesOrderId?: string;
 }

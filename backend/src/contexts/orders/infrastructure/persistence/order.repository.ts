@@ -44,6 +44,7 @@ export class OrderRepository implements OrderRepositoryPort {
           delivery_fee: order.deliveryFee,
           delivery_area_id: order.deliveryAreaId,
           expected_delivery_at: order.expectedDeliveryAt,
+          order_number: order.orderNumber,
           cancellation_reason: order.cancellationReason,
           cancelled_by: order.cancelledBy,
           cancelled_at: order.cancelledAt,
