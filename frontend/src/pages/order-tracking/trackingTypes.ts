@@ -30,6 +30,8 @@ export interface TrackedOrder {
   kitchenAcceptedAt: string | null;
   kitchenReadyAt: string | null;
   stage: TrackingStage;
+  orderNumber?: number | null;
+  items?: Array<{ name: string; quantity: number }>;
   assignment: TrackedOrderAssignment | null;
 }
 

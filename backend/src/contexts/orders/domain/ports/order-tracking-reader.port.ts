@@ -42,6 +42,9 @@ export interface TrackedOrder {
   kitchenAcceptedAt: Date | null;
   kitchenReadyAt: Date | null;
   stage: TrackingStage;
+  orderNumber: number | null;
+  /** أصناف الأوردر بأسمائها (الإضافات جوه اسم الصنف) */
+  items: Array<{ name: string; quantity: number }>;
   assignment: TrackedOrderAssignment | null;
 }
 

@@ -80,6 +80,10 @@ export class OrderRepository implements OrderRepositoryPort {
 
       }
     });
+    if (order.orderNumber === null) {
+      const [row] = await this.db.select({ orderNumber: orders.order_number }).from(orders).where(eq(orders.id, order.id)).limit(1);
+      order.assignOrderNumber(row?.orderNumber ?? null);
+    }
   }
 
   async updatePaymentMethod(orderId: string, paymentMethodId: string): Promise<void> {
@@ -189,6 +193,7 @@ export class OrderRepository implements OrderRepositoryPort {
       deliveryFee: Number(row.delivery_fee),
       deliveryAreaId: row.delivery_area_id,
       expectedDeliveryAt: row.expected_delivery_at,
+      orderNumber: row.order_number,
       cancellationReason: row.cancellation_reason,
       cancelledBy: row.cancelled_by,
       cancelledAt: row.cancelled_at,

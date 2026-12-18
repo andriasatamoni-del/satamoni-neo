@@ -157,5 +157,6 @@ function toPublicOrder(order: Order) {
     deliveryFee: order.deliveryFee,
     deliveryAreaId: order.deliveryAreaId,
     expectedDeliveryAt: order.expectedDeliveryAt,
+    orderNumber: order.orderNumber,
   };
 }

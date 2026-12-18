@@ -64,10 +64,12 @@ export function OrdersListCard({
   };
   const canCollectFromDrivers = can(user, PERMISSION.DELIVERY_SETTLEMENTS_CREATE);
   // نفس بيانات شاشة المتابعة (الطيار وحالة التوصيل) علشان الشاشتين يعرضوا نفس الحالة ونفس الأزرار
+  // من أقدم أوردر دليفري ظاهر في الصفحة (مش النهارده بس) علشان أوردرات امبارح المفتوحة تاخد نفس الحالة والأزرار
+  const trackingFrom = earliestDeliveryDay(orders);
   const trackingQuery = useQuery({
-    queryKey: ["orders", "tracking", "pos", branchId],
-    queryFn: () => apiRequest<OrderTrackingResponse>(`/orders/tracking?branchId=${branchId}&orderType=delivery&paginate=1&limit=100`),
-    enabled: !!branchId,
+    queryKey: ["orders", "tracking", "pos", branchId, trackingFrom],
+    queryFn: () => apiRequest<OrderTrackingResponse>(`/orders/tracking?branchId=${branchId}&orderType=delivery&from=${trackingFrom}&paginate=1&limit=100`),
+    enabled: !!branchId && !!trackingFrom,
     refetchInterval: live.connected ? false : OFFLINE_REFRESH_MS,
   });
   const tracked = new Map((trackingQuery.data?.items ?? []).map((o) => [o.id, o]));
@@ -194,9 +196,17 @@ function stageOf(order: Order): TrackingStage {
   return "not_started";
 }
 
+function earliestDeliveryDay(orders: Order[]): string | null {
+  const times = orders.filter((o) => o.orderType === "delivery").map((o) => new Date(o.createdAt ?? "").getTime()).filter(Number.isFinite);
+  if (times.length === 0) return null;
+  // يوم قبلها احتياطي لفرق التوقيت بين UTC ويوم الشغل
+  return new Date(Math.min(...times) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 function OrderTypeBadges({ order }: { order: Order }) {
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap items-center gap-1">
+      {order.orderNumber ? <span className="me-1 text-base font-bold text-slate-900">#{order.orderNumber}</span> : null}
       <Badge tone="neutral">{orderTypeLabel(order.orderType)}</Badge>
       {order.source && order.source !== "pos" && (
         <Badge tone="info" data-testid="order-source-badge">{labelOf(SOURCE_LABELS, order.source)}</Badge>

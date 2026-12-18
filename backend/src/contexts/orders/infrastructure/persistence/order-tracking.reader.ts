@@ -1,11 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { combos, menuItemVariants, menuItems } from "../../../catalog/infrastructure/persistence/catalog.tables";
 import { DATABASE, type Database } from "../../../../shared/database/database.token";
 import { businessDayRangeCondition, escapeLike, searchCondition } from "../../../../shared/database/pagination";
 import type { PageRequest } from "../../../../shared/http/list-query.dto";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
 import { deliveryAssignments, drivers } from "../../../delivery/infrastructure/persistence/delivery.tables";
-import { orders } from "./orders.tables";
+import { orderItems, orders } from "./orders.tables";
 import { TRACKING_STAGES, trackingStageOf, type TrackingStage } from "../../domain/order-tracking-stage";
 import type { OrderTrackingFilter, OrderTrackingReaderPort, OrderTrackingResult, TrackedOrder } from "../../domain/ports/order-tracking-reader.port";
 
@@ -22,7 +23,7 @@ function orderNoCondition(orderNo: string | undefined): SQL | undefined {
   const term = orderNo?.trim().toLowerCase();
   if (!term) return undefined;
   const byId = ilike(sql`${orders.id}::text`, `${escapeLike(term)}%`);
-  return /^\d{1,9}$/.test(term) ? or(byId, eq(orders.legacy_order_id, Number(term))) : byId;
+  return /^\d{1,9}$/.test(term) ? or(byId, eq(orders.legacy_order_id, Number(term)), eq(orders.order_number, Number(term))) : byId;
 }
 
 @Injectable()
@@ -82,13 +83,46 @@ export class OrderTrackingReader implements OrderTrackingReaderPort {
       .where(filter.branchId ? eq(drivers.branch_id, filter.branchId) : undefined)
       .orderBy(asc(drivers.name));
 
+    const itemsByOrder = await this.loadItemNames(rows.map((r) => r.order.id));
+
     return {
-      orders: rows.map(toTrackedOrder),
+      orders: rows.map((row) => ({ ...toTrackedOrder(row), items: itemsByOrder.get(row.order.id) ?? [] })),
       total: filter.stage ? counts[filter.stage] : counts.all,
       totalValue: filter.stage ? stageValue : allValue,
       counts,
       drivers: driverOptions,
     };
+  }
+
+  private async loadItemNames(orderIds: string[]): Promise<Map<string, Array<{ name: string; quantity: number }>>> {
+    const result = new Map<string, Array<{ name: string; quantity: number }>>();
+    if (orderIds.length === 0) return result;
+    const rows = await this.db
+      .select({
+        id: orderItems.id,
+        orderId: orderItems.order_id,
+        parentId: orderItems.parent_order_item_id,
+        quantity: orderItems.quantity,
+        itemName: menuItems.name,
+        variantLabel: menuItemVariants.label,
+        comboName: combos.name,
+      })
+      .from(orderItems)
+      .leftJoin(menuItemVariants, eq(menuItemVariants.id, orderItems.variant_id))
+      .leftJoin(menuItems, eq(menuItems.id, sql`COALESCE(${orderItems.menu_item_id}, ${menuItemVariants.item_id})`))
+      .leftJoin(combos, eq(combos.id, orderItems.combo_id))
+      .where(inArray(orderItems.order_id, orderIds))
+      .orderBy(asc(orderItems.id));
+    const label = (r: (typeof rows)[number]) => r.comboName ?? (r.itemName ? (r.variantLabel ? `${r.itemName} (${r.variantLabel})` : r.itemName) : "صنف");
+    const addonsByParent = new Map<string, string[]>();
+    for (const r of rows) if (r.parentId) addonsByParent.set(r.parentId, [...(addonsByParent.get(r.parentId) ?? []), label(r)]);
+    for (const r of rows) {
+      if (r.parentId) continue;
+      const addons = addonsByParent.get(r.id);
+      const name = addons?.length ? `${label(r)} + ${addons.join(" + ")}` : label(r);
+      result.set(r.orderId, [...(result.get(r.orderId) ?? []), { name, quantity: r.quantity }]);
+    }
+    return result;
   }
 }
 
@@ -117,6 +151,8 @@ function toTrackedOrder({ order, branchName, assignment, driverName, driverPhone
     kitchenStatus: order.kitchen_status,
     kitchenAcceptedAt: order.kitchen_accepted_at,
     kitchenReadyAt: order.kitchen_ready_at,
+    orderNumber: order.order_number,
+    items: [],
     stage: trackingStageOf({ status: order.status, kitchenStatus: order.kitchen_status, dispatchStatus: assignment?.status }),
     assignment: assignment
       ? {

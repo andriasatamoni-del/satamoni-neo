@@ -144,6 +144,7 @@ export function OrderTrackingPage() {
                 <TH>رقم الطلب</TH>
                 <TH>التاريخ</TH>
                 <TH>العميل</TH>
+                <TH>الأصناف</TH>
                 <TH>الطيار</TH>
                 <TH>الحالة</TH>
                 <TH>وقت التوصيل</TH>
@@ -218,7 +219,11 @@ function TrackingRow({
   return (
     <TR className={late ? "bg-red-50" : "hover:bg-slate-50"} data-testid={`tracking-row-${order.id}`}>
       <TD className="whitespace-nowrap">
-        <span className="font-mono text-xs font-bold">{order.id.slice(0, 8)}</span>
+        {order.orderNumber ? (
+          <span className="text-base font-bold text-slate-900">#{order.orderNumber}</span>
+        ) : (
+          <span className="font-mono text-xs font-bold">{order.id.slice(0, 8)}</span>
+        )}
         <div className="mt-1 flex flex-wrap gap-1">
           <Badge tone="neutral">{orderTypeLabel(order.orderType)}</Badge>
           {order.source !== "pos" && <Badge tone="info">{labelOf(SOURCE_LABELS, order.source)}</Badge>}
@@ -230,6 +235,19 @@ function TrackingRow({
         <p className="font-semibold text-slate-900">{order.customerName || "-"}</p>
         {order.customerPhone && <p className="text-xs" dir="ltr">{order.customerPhone}</p>}
         {order.addressDetails && <p className="text-xs text-slate-500">{order.addressDetails}</p>}
+      </TD>
+      <TD className="min-w-[10rem] max-w-[16rem] text-xs">
+        {order.items?.length ? (
+          <ul className="space-y-0.5">
+            {order.items.map((line, i) => (
+              <li key={i}>
+                {line.name} <span className="font-semibold">× {line.quantity}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          "-"
+        )}
       </TD>
       <TD className="whitespace-nowrap">
         {assignment ? (

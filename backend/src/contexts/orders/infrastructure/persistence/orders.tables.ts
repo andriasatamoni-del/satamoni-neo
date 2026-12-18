@@ -106,6 +106,8 @@ export const orders = pgTable("orders", {
   delivery_fee: numeric().default('0').notNull().$type<number>(),
   delivery_area_id: uuid(),
   expected_delivery_at: timestamp({ withTimezone: true, mode: "date" }),
+  // رقم الأوردر المسلسل للفرع (100 → 500 ويرجع من الأول)، بيتحط من trigger في الداتابيز
+  order_number: integer(),
 }, (table) => [
   index("idx_orders_branch_created_at").using("btree", table.branch_id.asc().nullsLast(), table.created_at.asc().nullsLast()),
   index("idx_orders_created_at").using("btree", table.created_at.desc().nullsFirst()),
@@ -148,4 +150,18 @@ export const orders = pgTable("orders", {
   check("orders_order_type_check", sql`order_type = ANY (ARRAY['dinein'::text, 'takeaway'::text, 'delivery'::text])`),
   check("orders_source_check", sql`source = ANY (ARRAY['pos'::text, 'website'::text, 'whatsapp'::text, 'talabat'::text, 'callcenter'::text])`),
   check("orders_status_check", sql`status = ANY (ARRAY['preparing'::text, 'out_for_delivery'::text, 'completed'::text, 'cancelled'::text])`),
+]);
+
+// عدّاد رقم الأوردر لكل فرع ولكل نوع طلب (تيك أواي / دليفري / صالة) — بيستخدمه trigger assign_order_number
+export const orderNumberCounters = pgTable("order_number_counters", {
+  branch_id: uuid().notNull(),
+  series: text().notNull(),
+  last_number: integer().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.branch_id, table.series], name: "order_number_counters_pkey" }),
+  foreignKey({
+      columns: [table.branch_id],
+      foreignColumns: [branches.id],
+      name: "order_number_counters_branch_id_fkey"
+    }).onDelete("cascade"),
 ]);

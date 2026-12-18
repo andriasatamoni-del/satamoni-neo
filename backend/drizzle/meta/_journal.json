@@ -330,6 +330,20 @@
       "when": 1797468690581,
       "tag": "0046_cashier_delivery_dispatch",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797581698161,
+      "tag": "0047_order_number_series",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797581724992,
+      "tag": "0048_default_payment_methods",
+      "breakpoints": true
     }
   ]
 }
