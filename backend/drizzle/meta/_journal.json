@@ -365,6 +365,13 @@
       "when": 1797583187058,
       "tag": "0051_order_edited_from",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797584020681,
+      "tag": "0052_takeaway_order_number_range",
+      "breakpoints": true
     }
   ]
 }

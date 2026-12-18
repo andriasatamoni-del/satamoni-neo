@@ -74,7 +74,7 @@ describe("Orders: manager cancellation with a reason (strict accounting)", () =>
     const created = await createOrder(world, world.tokens.cashierA, { quantity: 2 });
     expect(created.status).toBe(201);
     const original = created.body as { id: string; orderNumber: number };
-    expect(original.orderNumber).toBeGreaterThanOrEqual(100);
+    expect(original.orderNumber).toBeGreaterThanOrEqual(1001);
     const stockAfterOriginal = await stockOf(world, world.branchA);
 
     const edit = (token: string, quantity: number) =>
