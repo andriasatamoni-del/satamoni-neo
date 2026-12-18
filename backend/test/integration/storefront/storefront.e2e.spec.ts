@@ -257,8 +257,11 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
       customerPhone: phone,
       addressDetails: "المعادي - شارع 9 - عمارة 12 - الدور 3 - شقة 5 - علامة مميزة: بوابة خضرا - تليفون تاني: 01155550001",
       customerNotes: "من غير بصل",
-      paymentMethodId: cashMethodId,
+      paymentMethodId: expect.any(String),
     });
+    // أي طريقة دفع كاش فعّالة (المايجريشن 0048 بيضيف "كاش" افتراضي جنب اللي الاختبار بيعمله)
+    const [chosenMethod] = await app.get<Database>(DATABASE).select({ kind: paymentMethods.kind }).from(paymentMethods).where(eq(paymentMethods.id, staffOrder.paymentMethodId));
+    expect(chosenMethod.kind).toBe("cash");
     const board = await request(server()).get(`/orders/kitchen-board?branchId=${branchId}`).set(staff());
     expect(board.body.map((o: { id: string }) => o.id)).toContain(orderId);
 
