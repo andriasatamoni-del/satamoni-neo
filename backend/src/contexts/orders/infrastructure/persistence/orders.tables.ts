@@ -108,6 +108,8 @@ export const orders = pgTable("orders", {
   expected_delivery_at: timestamp({ withTimezone: true, mode: "date" }),
   // رقم الأوردر المسلسل للفرع (100 → 500 ويرجع من الأول)، بيتحط من trigger في الداتابيز
   order_number: integer(),
+  // الأوردر ده اتسجّل تعديل لأوردر تاني (الأصلي اتلغى) — بيظهر بالأحمر للكاشير والمطبخ
+  edited_from_order_id: uuid(),
 }, (table) => [
   index("idx_orders_branch_created_at").using("btree", table.branch_id.asc().nullsLast(), table.created_at.asc().nullsLast()),
   index("idx_orders_created_at").using("btree", table.created_at.desc().nullsFirst()),

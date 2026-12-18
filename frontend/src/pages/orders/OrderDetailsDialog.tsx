@@ -11,6 +11,7 @@ export function OrderDetailsDialog({
   onEdit,
   onCancel,
   onClose,
+  note,
 }: {
   order: Order;
   statusLabel: string;
@@ -18,6 +19,7 @@ export function OrderDetailsDialog({
   onEdit?: () => void;
   onCancel?: () => void;
   onClose: () => void;
+  note?: string;
 }) {
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
@@ -58,6 +60,7 @@ export function OrderDetailsDialog({
           <div className="flex justify-between text-base font-bold text-slate-900"><span>الإجمالي</span><span>{formatPrice(order.total)}</span></div>
         </div>
         {order.customerNotes && <p className="text-xs font-semibold text-amber-700">📝 {order.customerNotes}</p>}
+        {note && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">{note}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           {onCancel && <Button type="button" variant="danger" onClick={onCancel}>إلغاء الأوردر كله</Button>}
           {onEdit && <Button type="button" onClick={onEdit}>تعديل الأوردر / شيل صنف</Button>}

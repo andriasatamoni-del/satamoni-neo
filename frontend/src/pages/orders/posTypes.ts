@@ -65,6 +65,7 @@ export interface Order {
   deliveryAreaId?: string | null;
   expectedDeliveryAt?: string | null;
   orderNumber?: number | null;
+  editedFromOrderId?: string | null;
   cancellationReason?: string | null;
 }
 

@@ -96,6 +96,7 @@ export interface OrderProps {
   deliveryAreaId: string | null;
   expectedDeliveryAt: Date | null;
   orderNumber?: number | null;
+  editedFromOrderId?: string | null;
 }
 
 export class Order {
@@ -256,6 +257,8 @@ export class Order {
   get orderNumber(): number | null { return this.props.orderNumber ?? null; }
   /** الرقم المسلسل بيتحدد في الداتابيز وقت الحفظ (trigger)، والريبو بيرجّعه هنا */
   assignOrderNumber(orderNumber: number | null): void { this.props.orderNumber = orderNumber; }
+  get editedFromOrderId(): string | null { return this.props.editedFromOrderId ?? null; }
+  markAsEditOf(orderId: string): void { this.props.editedFromOrderId = orderId; }
   get paymentMethodId(): string | null { return this.props.paymentMethodId; }
   get ratingToken(): string { return this.props.ratingToken; }
   get clientRequestId(): string | null { return this.props.clientRequestId; }

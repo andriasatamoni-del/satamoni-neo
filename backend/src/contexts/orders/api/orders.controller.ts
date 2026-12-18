@@ -82,7 +82,7 @@ export class OrdersController {
 
   @Patch(":id/status")
   @BranchResource("orders")
-  // التسليم/الإقفال: الكاشير معاه orders.complete. الإلغاء له endpoint لوحده على orders.manage بس.
+  // التسليم/الإقفال: الكاشير معاه orders.complete. الإلغاء له endpoint لوحده على orders.manage أو orders.cancel (المحاسب).
   @RequirePermission(PERMISSION.ORDERS_MANAGE, PERMISSION.ORDERS_COMPLETE)
   async updateStatus(@Param("id") id: string, @Body() dto: UpdateOrderStatusDto) {
     return toPublicOrder(await this.updateOrderStatus.execute({ orderId: id, ...dto }));
@@ -97,16 +97,16 @@ export class OrdersController {
 
   @Patch(":id/cancel")
   @BranchResource("orders")
-  @RequirePermission(PERMISSION.ORDERS_MANAGE)
+  @RequirePermission(PERMISSION.ORDERS_MANAGE, PERMISSION.ORDERS_CANCEL)
   async cancel(@Param("id") id: string, @Body() dto: CancelOrderDto, @Req() req: Request & { user: AuthenticatedUser }) {
     return toPublicOrder(await this.cancelOrder.execute({ orderId: id, reason: dto.reason, cancelledBy: req.user.id }));
   }
 }
 
 function assertMayPlace(dto: RegisterOrderDto, user: AuthenticatedUser): void {
-  // تعديل الأوردر بيلغي القديم، فمحتاج نفس صلاحية الإلغاء
-  if (dto.replacesOrderId && !user.permissions.has(PERMISSION.ORDERS_MANAGE)) {
-    throw new ForbiddenException("مش مسموحلك تعدّل أو تلغي طلبات");
+  // التعديل صلاحية لوحدها: الكاشير يعدّل من غير ما يقدر يلغي أوردر بالكامل
+  if (dto.replacesOrderId && !user.permissions.has(PERMISSION.ORDERS_MANAGE) && !user.permissions.has(PERMISSION.ORDERS_EDIT)) {
+    throw new ForbiddenException("مش مسموحلك تعدّل طلبات");
   }
   if (dto.source === "callcenter" && !user.permissions.has(PERMISSION.ORDERS_CALLCENTER_CREATE)) {
     throw new ForbiddenException("مش مسموحلك تسجّل طلبات الكول سنتر");
@@ -162,5 +162,6 @@ function toPublicOrder(order: Order) {
     deliveryAreaId: order.deliveryAreaId,
     expectedDeliveryAt: order.expectedDeliveryAt,
     orderNumber: order.orderNumber,
+    editedFromOrderId: order.editedFromOrderId,
   };
 }

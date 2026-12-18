@@ -145,3 +145,9 @@ export class DeliveryAreaNotFoundForOrderError extends DomainError {
     super("منطقة التوصيل دي مش موجودة أو متوقفة");
   }
 }
+
+export class OrderAlreadyInKitchenError extends ConflictDomainError {
+  constructor() {
+    super("المطبخ جهّز الأوردر ده خلاص، مينفعش يتعدّل. كلّم المحاسب لو محتاج تلغيه");
+  }
+}

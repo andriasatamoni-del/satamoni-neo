@@ -89,13 +89,15 @@ describe("Orders: manager cancellation with a reason (strict accounting)", () =>
           replacesOrderId: original.id,
         });
 
-    // الكاشير من غير orders.manage ميقدرش يعدّل (التعديل بيلغي)
-    expect((await edit(world.tokens.cashierA, 1)).status).toBe(403);
+    // المحاسب يلغي بس، ميعدّلش
+    expect((await edit(world.tokens.accountant, 1)).status).toBe(403);
 
-    const replaced = await edit(world.tokens.managerA, 1);
+    // الكاشير يعدّل (orders.edit) حتى لو ميقدرش يلغي
+    const replaced = await edit(world.tokens.cashierA, 1);
     expect(replaced.status).toBe(201);
     expect(replaced.body.id).not.toBe(original.id);
     expect(replaced.body.orderNumber).toBe(original.orderNumber);
+    expect(replaced.body.editedFromOrderId).toBe(original.id);
 
     const [old] = await world.db.select({ status: orders.status, reason: orders.cancellation_reason }).from(orders).where(eq(orders.id, original.id));
     expect(old).toEqual({ status: "cancelled", reason: "تعديل أوردر" });
@@ -109,5 +111,29 @@ describe("Orders: manager cancellation with a reason (strict accounting)", () =>
     expect((await edit(world.tokens.managerA, 1)).status).toBe(409);
     const ordersAfter = await world.db.select({ id: orders.id }).from(orders).where(eq(orders.branch_id, world.branchA));
     expect(ordersAfter).toHaveLength(ordersBefore.length);
+  });
+
+  test("the accountant cancels orders, the cashier never can", async () => {
+    const created = await createOrder(world, world.tokens.cashierA);
+    expect(created.status).toBe(201);
+    expect((await cancel(created.body.id, world.tokens.cashierA, { reason: "العميل لغى الطلب" })).status).toBe(403);
+    const cancelled = await cancel(created.body.id, world.tokens.accountant, { reason: "العميل لغى الطلب" });
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.status).toBe("cancelled");
+    expect(await ledgerImbalance(world)).toBe(0);
+  });
+
+  test("an order the kitchen already finished (READY) can't be edited", async () => {
+    const created = await createOrder(world, world.tokens.cashierA);
+    expect(created.status).toBe(201);
+    const accepted = await request(world.http()).patch(`/orders/${created.body.id}/kitchen-status`).set(auth(world.tokens.managerA)).send({ kitchenStatus: "READY" });
+    expect(accepted.status).toBe(200);
+    const edit = await request(world.http())
+      .post("/orders")
+      .set(auth(world.tokens.cashierA))
+      .send({ branchId: world.branchA, orderType: "takeaway", items: [{ variantId: world.variantId, quantity: 1 }], paymentMethodId: world.cashMethodId, replacesOrderId: created.body.id });
+    expect(edit.status).toBe(409);
+    const [old] = await world.db.select({ status: orders.status }).from(orders).where(eq(orders.id, created.body.id));
+    expect(old.status).toBe("preparing");
   });
 });

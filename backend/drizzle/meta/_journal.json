@@ -351,6 +351,20 @@
       "when": 1797582352469,
       "tag": "0049_backfill_open_order_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797583010164,
+      "tag": "0050_order_edit_cancel_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797583187058,
+      "tag": "0051_order_edited_from",
+      "breakpoints": true
     }
   ]
 }

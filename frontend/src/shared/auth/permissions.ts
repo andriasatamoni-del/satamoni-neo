@@ -50,6 +50,8 @@ export const PERMISSION = {
   ORDERS_CREATE: "orders.create",
   ORDERS_MANAGE: "orders.manage",
   ORDERS_COMPLETE: "orders.complete",
+  ORDERS_EDIT: "orders.edit",
+  ORDERS_CANCEL: "orders.cancel",
   ORDERS_CALLCENTER_CREATE: "orders.callcenter.create",
   ORDERS_DELIVERY_FEE_OVERRIDE: "orders.delivery_fee.override",
   DELIVERY_AREAS_MANAGE: "delivery_areas.manage",

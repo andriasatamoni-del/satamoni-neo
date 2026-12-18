@@ -16,6 +16,7 @@ import type { Order, OrderLine } from "./posTypes";
 import { CancelOrderDialog, isCancellable } from "./CancelOrderDialog";
 import { OrderDetailsDialog } from "./OrderDetailsDialog";
 import { canEditOrder } from "./editOrder";
+import { playEditedOrderAlert, playNewOrderChime } from "../../shared/sound/chimes";
 import { DriverCollectionDialog } from "./DriverCollectionDialog";
 import { can } from "../../shared/auth/roles";
 import { PERMISSION } from "../../shared/auth/permissions";
@@ -68,6 +69,9 @@ export function OrdersListCard({
     manageAssignments: can(user, PERMISSION.DELIVERY_ASSIGNMENTS_MANAGE),
   };
   const canCollectFromDrivers = can(user, PERMISSION.DELIVERY_SETTLEMENTS_CREATE);
+  // الكاشير يعدّل بس، الإلغاء للمحاسب (ومدير الفرع/الأدمن معاهم الاتنين)
+  const canCancelOrders = canManageOrders || can(user, PERMISSION.ORDERS_CANCEL);
+  const canEditOrders = canManageOrders || can(user, PERMISSION.ORDERS_EDIT);
   // نفس بيانات شاشة المتابعة (الطيار وحالة التوصيل) علشان الشاشتين يعرضوا نفس الحالة ونفس الأزرار
   // من أقدم أوردر دليفري ظاهر في الصفحة (مش النهارده بس) علشان أوردرات امبارح المفتوحة تاخد نفس الحالة والأزرار
   const trackingFrom = earliestDeliveryDay(orders);
@@ -109,6 +113,12 @@ export function OrdersListCard({
             <button type="button" className="shrink-0 text-amber-600 hover:text-amber-900" onClick={newOrders.dismiss}>تمام</button>
           </div>
         )}
+        {newOrders.editedNumbers.length > 0 && (
+          <div role="alert" className="m-4 flex items-center justify-between gap-3 rounded-lg border-2 border-red-400 bg-red-50 px-3 py-2 text-sm font-bold text-red-800">
+            <span>⚠️ اتعدّل أوردر {newOrders.editedNumbers.join("، ")} — الأوردر القديم اتلغى، اشتغل على المعدّل بس</span>
+            <button type="button" className="shrink-0 text-red-600 hover:text-red-900" onClick={newOrders.dismissEdited}>تمام</button>
+          </div>
+        )}
         {dispatchActions.error && <p role="alert" className="mx-4 mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{dispatchActions.error}</p>}
         <ListFilters state={listState} search={{ placeholder: "اسم العميل أو التليفون أو الترابيزة" }} dateRange selects={ORDER_FILTERS} />
         <Table>
@@ -127,7 +137,7 @@ export function OrdersListCard({
               const stage = trackedOrder?.stage ?? stageOf(order);
               const viaDriver = order.orderType === "delivery" && !!trackedOrder && dispatchPermissions.manageAssignments;
               return (
-              <TR key={order.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setViewing(order)} title="اضغط لعرض الأوردر">
+              <TR key={order.id} className={`cursor-pointer ${isLiveEdit(order) ? "bg-red-50 hover:bg-red-100" : "hover:bg-slate-50"}`} onClick={() => setViewing(order)} title="اضغط لعرض الأوردر">
                 <TD><OrderTypeBadges order={order} /></TD>
                 <TD className="max-w-xs"><OrderContents order={order} describeOrderLine={describeOrderLine} /></TD>
                 <TD className="font-bold text-slate-900">{formatPrice(order.total)}</TD>
@@ -145,7 +155,7 @@ export function OrdersListCard({
                         إتمام
                       </Button>
                     )}
-                    {isCancellable(order) && canManageOrders && (
+                    {isCancellable(order) && canCancelOrders && (
                       <Button size="sm" variant="danger" onClick={() => setCancelling(order)}>
                         إلغاء
                       </Button>
@@ -183,7 +193,7 @@ export function OrdersListCard({
           statusLabel={STAGE_LABELS[tracked.get(viewing.id)?.stage ?? stageOf(viewing)]}
           describeOrderLine={describeOrderLine}
           onEdit={
-            canManageOrders && onEditOrder && canEditOrder(viewing)
+            canEditOrders && onEditOrder && canEditOrder(viewing)
               ? () => {
                   onEditOrder(viewing);
                   setViewing(null);
@@ -191,7 +201,7 @@ export function OrdersListCard({
               : undefined
           }
           onCancel={
-            canManageOrders && isCancellable(viewing)
+            canCancelOrders && isCancellable(viewing)
               ? () => {
                   setCancelling(viewing);
                   setViewing(null);
@@ -199,6 +209,11 @@ export function OrdersListCard({
               : undefined
           }
           onClose={() => setViewing(null)}
+          note={
+            canEditOrders && viewing.status === "preparing" && !canEditOrder(viewing)
+              ? "المطبخ جهّز الأوردر ده خلاص، فمينفعش يتعدّل. لو محتاج يتلغي كلّم المحاسب."
+              : undefined
+          }
         />
       )}
       {cancelling && (
@@ -232,10 +247,16 @@ function earliestDeliveryDay(orders: Order[]): string | null {
   return new Date(Math.min(...times) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+// أوردر معدّل لسه شغّال: بيظهر بالأحمر علشان محدش يحضّر القديم
+function isLiveEdit(order: Order): boolean {
+  return !!order.editedFromOrderId && order.status !== "cancelled";
+}
+
 function OrderTypeBadges({ order }: { order: Order }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {order.orderNumber ? <span className="me-1 text-base font-bold text-slate-900">#{order.orderNumber}</span> : null}
+      {order.orderNumber ? <span className={`me-1 text-base font-bold ${isLiveEdit(order) ? "text-red-700" : "text-slate-900"}`}>#{order.orderNumber}</span> : null}
+      {isLiveEdit(order) && <Badge tone="danger">✏️ معدّل</Badge>}
       <Badge tone="neutral">{orderTypeLabel(order.orderType)}</Badge>
       {order.source && order.source !== "pos" && (
         <Badge tone="info" data-testid="order-source-badge">{labelOf(SOURCE_LABELS, order.source)}</Badge>
@@ -269,6 +290,7 @@ function useIncomingOrders(orders: Order[] | undefined) {
   const [watchingSince] = useState(() => Date.now() - CLOCK_SKEW_MARGIN_MS);
   const alerted = useRef<Set<string> | null>(null);
   const [count, setCount] = useState(0);
+  const [editedNumbers, setEditedNumbers] = useState<string[]>([]);
 
   useEffect(() => {
     if (!orders) return;
@@ -286,29 +308,18 @@ function useIncomingOrders(orders: Order[] | undefined) {
     );
     if (incoming.length === 0) return;
     incoming.forEach((o) => seen.add(o.id));
-    setCount((c) => c + incoming.length);
-    playNewOrderChime();
+    const edited = incoming.filter((o) => o.editedFromOrderId);
+    if (edited.length > 0) {
+      setEditedNumbers((current) => [...current, ...edited.map((o) => (o.orderNumber ? `#${o.orderNumber}` : ""))]);
+      playEditedOrderAlert();
+    }
+    const fresh = incoming.length - edited.length;
+    if (fresh > 0) {
+      setCount((c) => c + fresh);
+      if (edited.length === 0) playNewOrderChime();
+    }
   }, [orders, user?.id, watchingSince]);
 
-  return { count, dismiss: () => setCount(0) };
+  return { count, editedNumbers, dismiss: () => setCount(0), dismissEdited: () => setEditedNumbers([]) };
 }
 
-function playNewOrderChime() {
-  try {
-    const audio = new AudioContext();
-    [880, 1320].forEach((frequency, i) => {
-      const tone = audio.createOscillator();
-      const volume = audio.createGain();
-      const start = audio.currentTime + i * 0.25;
-      tone.frequency.value = frequency;
-      volume.gain.setValueAtTime(0.2, start);
-      volume.gain.exponentialRampToValueAtTime(0.001, start + 0.2);
-      tone.connect(volume).connect(audio.destination);
-      tone.start(start);
-      tone.stop(start + 0.2);
-    });
-    setTimeout(() => audio.close(), 1000);
-  } catch {
-    return;
-  }
-}

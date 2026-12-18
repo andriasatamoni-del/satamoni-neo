@@ -15,6 +15,7 @@ import {
   InvalidOrderItemError,
   DeliveryAreaNotFoundForOrderError,
   OrderNotFoundError,
+  OrderAlreadyInKitchenError,
 } from "../../domain/errors";
 import { DELIVERY_AREA_REPOSITORY, type DeliveryAreaRepositoryPort } from "../../../branches/domain/ports/delivery-area-repository.port";
 import { CUSTOMER_REPOSITORY, type CustomerRepositoryPort } from "../../../customers/domain/ports/customer-repository.port";
@@ -101,9 +102,13 @@ export class RegisterOrderHandler {
     if (command.replacesOrderId) {
       const replaced = await this.orders.findById(command.replacesOrderId);
       if (!replaced || replaced.branchId !== command.branchId) throw new OrderNotFoundError();
+      // التعديل مسموح بس قبل ما المطبخ يخلّص الأوردر (جاهز)، والمعدّل بيظهر بالأحمر علشان القديم ميتحضّرش مرتين
+      if (replaced.status === "preparing" && replaced.kitchenStatus === "READY") throw new OrderAlreadyInKitchenError();
       carriedOrderNumber = replaced.orderNumber;
       // التعديل بيحافظ على رسوم التوصيل اللي اتحسبت للأوردر الأصلي (من غير ما يحتاج صلاحية تعديل الرسوم)
       if (replaced.orderType === "delivery") carriedDeliveryFee = replaced.deliveryFee;
+      // الأوردر المعدّل بيفضل من نفس المصدر (كول سنتر/موقع/طلبات) حتى لو الكاشير هو اللي عدّله
+      if (!command.source) command = { ...command, source: replaced.source };
       await this.cancelOrder.execute({ orderId: replaced.id, reason: ORDER_EDIT_CANCELLATION_REASON, cancelledBy: command.createdBy ?? null });
     }
 
@@ -195,6 +200,7 @@ export class RegisterOrderHandler {
     const delivery = await this.resolveDelivery({ ...command, deliveryFee: command.deliveryFee ?? carriedDeliveryFee });
     const order = Order.register({ ...command, ...customerContact, ...delivery, items: resolvedItems });
     if (carriedOrderNumber !== null) order.assignOrderNumber(carriedOrderNumber);
+    if (command.replacesOrderId) order.markAsEditOf(command.replacesOrderId);
     await this.orders.save(order);
 
     let costOfGoodsSold = 0;

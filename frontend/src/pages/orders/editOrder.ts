@@ -7,8 +7,9 @@ export interface OrderEdit {
   extras: Record<string, unknown>;
 }
 
+// التعديل قبل ما المطبخ يجهّز الأوردر بس
 export function canEditOrder(order: Order): boolean {
-  return order.status === "preparing";
+  return order.status === "preparing" && order.kitchenStatus !== "READY";
 }
 
 export function draftFromOrder(order: Order): OrderDraft {
@@ -28,7 +29,6 @@ export function draftFromOrder(order: Order): OrderDraft {
 
 export function editExtras(order: Order): Record<string, unknown> {
   const extras: Record<string, unknown> = { replacesOrderId: order.id };
-  if (order.source === "callcenter") extras.source = "callcenter";
   if (order.orderType === "delivery") {
     if (order.customerId) extras.customerId = order.customerId;
     if (order.deliveryAreaId) extras.deliveryAreaId = order.deliveryAreaId;
