@@ -39,6 +39,9 @@ export interface CashDrawerEntry {
   invoiceNumber?: string | null;
   lines?: CashDrawerEntryLine[];
   createdAt: string;
+  // مسودة لحد ما المحاسب يعتمد (القيد ودخول المخزن بيحصلوا وقت الاعتماد)
+  status?: "draft" | "approved";
+  approvedAt?: string | null;
 }
 
 export interface PurchasableItem { id: string; name: string; unit: string; unitCost: number | null; }

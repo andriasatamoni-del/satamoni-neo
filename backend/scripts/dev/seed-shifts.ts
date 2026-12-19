@@ -105,6 +105,7 @@ async function main() {
   const { CloseShiftHandler } = await import("../../src/contexts/shifts/application/commands/close-shift.handler");
   const { ReviewShiftVarianceHandler } = await import("../../src/contexts/shifts/application/commands/review-shift-variance.handler");
   const { RegisterCashDrawerEntryHandler } = await import("../../src/contexts/shifts/application/commands/register-cash-drawer-entry.handler");
+  const { ApproveCashDrawerEntryHandler } = await import("../../src/contexts/shifts/application/commands/manage-cash-drawer-entry.handlers");
   const { ReconcileShiftHandler } = await import("../../src/contexts/shifts/application/commands/reconcile-shift.handler");
   const { PreviewShiftHandler } = await import("../../src/contexts/shifts/application/queries/preview-shift.handler");
 
@@ -238,13 +239,15 @@ async function main() {
         if (rand() < 0.6) {
           const entry = DRAWER_EXPENSES[between(rand, 0, DRAWER_EXPENSES.length - 1)];
           clock.set(cairoTime(day, between(rand, 14, 20), between(rand, 0, 59)));
-          await get(RegisterCashDrawerEntryHandler).execute({
+          const drawerEntry = await get(RegisterCashDrawerEntryHandler).execute({
             shiftId: shift.id,
             entryType: entry.entryType,
             amount: between(rand, entry.min, entry.max),
             label: entry.label,
             createdBy: cashier.userId,
           });
+          // الكاشير بيسجّل مسودة؛ المحاسب بيعتمد (القيد المحاسبي بيحصل وقتها)
+          if (accountant) await get(ApproveCashDrawerEntryHandler).execute({ shiftId: shift.id, entryId: drawerEntry.id, approvedBy: accountant.userId });
           stats.drawerEntries++;
         }
 

@@ -372,6 +372,13 @@
       "when": 1797584020681,
       "tag": "0052_takeaway_order_number_range",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797704931300,
+      "tag": "0053_cash_drawer_entry_drafts",
+      "breakpoints": true
     }
   ]
 }

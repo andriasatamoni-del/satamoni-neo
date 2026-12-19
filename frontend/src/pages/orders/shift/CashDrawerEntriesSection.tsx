@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "../../../shared/api/client";
 import { Badge } from "../../../shared/ui/Badge";
@@ -12,6 +12,22 @@ import { invoiceLinesPayload, invoiceTotal, type InvoiceLineDraft } from "./invo
 
 const emptyLine = (): InvoiceLineDraft => ({ key: crypto.randomUUID(), description: "", inventoryItemId: null, unit: "", quantity: "1", unitPrice: "" });
 
+// تحويل فاتورة متسجلة لبنود الفورم علشان الكاشير يعدّلها (البنود القديمة من غير تفاصيل = بند واحد بالمبلغ)
+function linesFromEntry(entry: CashDrawerEntry): InvoiceLineDraft[] {
+  const lines = entry.lines ?? [];
+  if (lines.length === 0) {
+    return [{ key: crypto.randomUUID(), description: entry.label, inventoryItemId: null, unit: "", quantity: "1", unitPrice: String(entry.amount) }];
+  }
+  return lines.map((line) => ({
+    key: crypto.randomUUID(),
+    description: line.description,
+    inventoryItemId: line.inventoryItemId,
+    unit: line.unit ?? "",
+    quantity: String(line.quantity),
+    unitPrice: String(line.unitPrice),
+  }));
+}
+
 // مصروف أو مشترى من درج الشيفت كفاتورة: مورد/محل، رقم فاتورة، وبنود (صنف، كمية، سعر)
 export function CashDrawerEntriesSection({ shiftId }: { shiftId: string }) {
   const queryClient = useQueryClient();
@@ -19,6 +35,7 @@ export function CashDrawerEntriesSection({ shiftId }: { shiftId: string }) {
   const [vendorName, setVendorName] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [lines, setLines] = useState<InvoiceLineDraft[]>([emptyLine()]);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const entriesQuery = useQuery({
     queryKey: SHIFT_QUERY_KEYS.cashDrawerEntries(shiftId),
@@ -36,10 +53,30 @@ export function CashDrawerEntriesSection({ shiftId }: { shiftId: string }) {
   const total = invoiceTotal(lines);
   const ready = payloadLines !== null && payloadLines.length > 0 && total > 0;
 
+  function resetForm() {
+    setEditingId(null);
+    setVendorName("");
+    setInvoiceNumber("");
+    setLines([emptyLine()]);
+  }
+
+  function refresh() {
+    queryClient.invalidateQueries({ queryKey: SHIFT_QUERY_KEYS.cashDrawerEntries(shiftId) });
+    queryClient.invalidateQueries({ queryKey: SHIFT_QUERY_KEYS.preview(shiftId) });
+  }
+
+  function startEdit(entry: CashDrawerEntry) {
+    setEditingId(entry.id);
+    setEntryType(entry.entryType);
+    setVendorName(entry.vendorName ?? "");
+    setInvoiceNumber(entry.invoiceNumber ?? "");
+    setLines(linesFromEntry(entry));
+  }
+
   const addEntry = useMutation({
     mutationFn: () =>
-      apiRequest(`/shifts/${shiftId}/cash-drawer-entries`, {
-        method: "POST",
+      apiRequest(editingId ? `/shifts/${shiftId}/cash-drawer-entries/${editingId}` : `/shifts/${shiftId}/cash-drawer-entries`, {
+        method: editingId ? "PATCH" : "POST",
         body: {
           entryType,
           items: payloadLines ?? [],
@@ -48,11 +85,16 @@ export function CashDrawerEntriesSection({ shiftId }: { shiftId: string }) {
         },
       }),
     onSuccess: () => {
-      setVendorName("");
-      setInvoiceNumber("");
-      setLines([emptyLine()]);
-      queryClient.invalidateQueries({ queryKey: SHIFT_QUERY_KEYS.cashDrawerEntries(shiftId) });
-      queryClient.invalidateQueries({ queryKey: SHIFT_QUERY_KEYS.preview(shiftId) });
+      resetForm();
+      refresh();
+    },
+  });
+
+  const removeEntry = useMutation({
+    mutationFn: (entryId: string) => apiRequest(`/shifts/${shiftId}/cash-drawer-entries/${entryId}`, { method: "DELETE" }),
+    onSuccess: (_data, entryId) => {
+      if (entryId === editingId) resetForm();
+      refresh();
     },
   });
 
@@ -78,11 +120,20 @@ export function CashDrawerEntriesSection({ shiftId }: { shiftId: string }) {
   }
 
   const entries = entriesQuery.data ?? [];
-  const error = errorMessage(addEntry.error);
+  const error = errorMessage(addEntry.error) || errorMessage(removeEntry.error);
   const listId = `stock-items-${shiftId}`;
 
   return (
     <ShiftSection>
+      <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        أي مصروف أو مشترى بيتسجل كمسودة وبيتخصم من كاش الدرج. تقدر تعدّله أو تمسحه طول ما الشيفت مفتوح، والمحاسب هو اللي بيعتمده.
+      </p>
+      {editingId && (
+        <div className="mb-3 flex items-center justify-between rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          <span>بتعدّل فاتورة متسجلة</span>
+          <Button variant="secondary" onClick={resetForm}>إلغاء التعديل</Button>
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="النوع">
           <Select value={entryType} onChange={(e) => setEntryType(e.target.value as CashEntryType)} className="max-w-[130px]">
@@ -148,7 +199,7 @@ export function CashDrawerEntriesSection({ shiftId }: { shiftId: string }) {
         <div className="flex items-center gap-3">
           <span className="text-sm text-slate-500">إجمالي الفاتورة</span>
           <span className="text-base font-bold text-slate-900">{formatPrice(total)}</span>
-          <Button onClick={() => addEntry.mutate()} disabled={!ready || addEntry.isPending}>تسجيل</Button>
+          <Button onClick={() => addEntry.mutate()} disabled={!ready || addEntry.isPending}>{editingId ? "حفظ التعديل" : "تسجيل"}</Button>
         </div>
       </div>
       {payloadLines === null && <p className="mt-2 text-xs text-amber-600">كمّل اسم وكمية وسعر كل بند، أو شيل البند الفاضي</p>}
@@ -157,14 +208,44 @@ export function CashDrawerEntriesSection({ shiftId }: { shiftId: string }) {
 
       {entries.length > 0 && (
         <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
-          {entries.map((entry) => <CashDrawerEntryRow key={entry.id} entry={entry} />)}
+          {entries.map((entry) => (
+            <CashDrawerEntryRow
+              key={entry.id}
+              entry={entry}
+              actions={
+                entry.status !== "approved" && (
+                  <span className="flex gap-2 text-xs">
+                    <button type="button" className="text-blue-600 hover:underline" onClick={() => startEdit(entry)}>تعديل</button>
+                    <button
+                      type="button"
+                      className="text-red-600 hover:underline"
+                      disabled={removeEntry.isPending}
+                      onClick={() => {
+                        if (window.confirm("تمسح الفاتورة دي؟")) removeEntry.mutate(entry.id);
+                      }}
+                    >
+                      مسح
+                    </button>
+                  </span>
+                )
+              }
+            />
+          ))}
         </div>
       )}
     </ShiftSection>
   );
 }
 
-function CashDrawerEntryRow({ entry }: { entry: CashDrawerEntry }) {
+export function CashDrawerEntryStatusBadge({ entry }: { entry: CashDrawerEntry }) {
+  return entry.status === "approved" ? (
+    <Badge tone="success" className="ms-2">اتعتمد</Badge>
+  ) : (
+    <Badge tone="warning" className="ms-2">مسودة — مستني اعتماد المحاسب</Badge>
+  );
+}
+
+function CashDrawerEntryRow({ entry, actions }: { entry: CashDrawerEntry; actions?: ReactNode }) {
   const lines = entry.lines ?? [];
   return (
     <div className="text-sm">
@@ -175,8 +256,12 @@ function CashDrawerEntryRow({ entry }: { entry: CashDrawerEntry }) {
           </Badge>
           {entry.vendorName || entry.label}
           {entry.invoiceNumber && <span className="ms-2 text-xs text-slate-400">فاتورة #{entry.invoiceNumber}</span>}
+          <CashDrawerEntryStatusBadge entry={entry} />
         </span>
-        <span className="font-semibold text-slate-800">{formatPrice(entry.amount)}</span>
+        <span className="flex items-center gap-3">
+          {actions}
+          <span className="font-semibold text-slate-800">{formatPrice(entry.amount)}</span>
+        </span>
       </div>
       {lines.length > 0 && (
         <ul className="mt-1 space-y-0.5 border-s-2 border-slate-200 ps-3 text-xs text-slate-500">

@@ -20,6 +20,10 @@ export const cashDrawerEntries = pgTable("cash_drawer_entries", {
   invoice_number: text(),
   created_by: uuid().notNull(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  status: text().default("draft").notNull(),
+  approved_by: uuid(),
+  approved_at: timestamp({ withTimezone: true, mode: "date" }),
+  updated_at: timestamp({ withTimezone: true, mode: "date" }),
 }, (table) => [
   index("idx_cash_drawer_entries_branch_user_time").using("btree", table.branch_id.asc().nullsLast(), table.user_id.asc().nullsLast(), table.created_at.asc().nullsLast()),
   index("idx_cash_drawer_entries_shift").using("btree", table.shift_id.asc().nullsLast()),

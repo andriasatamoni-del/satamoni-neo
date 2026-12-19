@@ -14,6 +14,7 @@ import { OpenShiftHandler } from "./application/commands/open-shift.handler";
 import { CloseShiftHandler } from "./application/commands/close-shift.handler";
 import { ReviewShiftVarianceHandler } from "./application/commands/review-shift-variance.handler";
 import { RegisterCashDrawerEntryHandler } from "./application/commands/register-cash-drawer-entry.handler";
+import { ApproveCashDrawerEntryHandler, DeleteCashDrawerEntryHandler, UpdateCashDrawerEntryHandler } from "./application/commands/manage-cash-drawer-entry.handlers";
 import { PreviewShiftHandler } from "./application/queries/preview-shift.handler";
 import { ListShiftsHandler } from "./application/queries/list-shifts.handler";
 import { ListCashDrawerEntriesHandler } from "./application/queries/list-cash-drawer-entries.handler";
@@ -36,6 +37,9 @@ import { ListShiftOrdersHandler } from "./application/queries/list-shift-orders.
     CloseShiftHandler,
     ReviewShiftVarianceHandler,
     RegisterCashDrawerEntryHandler,
+    UpdateCashDrawerEntryHandler,
+    DeleteCashDrawerEntryHandler,
+    ApproveCashDrawerEntryHandler,
     PreviewShiftHandler,
     ListShiftsHandler,
     ListCashDrawerEntriesHandler,

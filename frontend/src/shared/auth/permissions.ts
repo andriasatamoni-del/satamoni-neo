@@ -101,6 +101,7 @@ export const PERMISSION = {
   SHIFTS_REVIEW: "shifts.review",
   SHIFTS_RECORD_CASH_ENTRY: "shifts.record_cash_entry",
   SHIFTS_RECONCILE: "shifts.reconcile",
+  SHIFTS_APPROVE_CASH_ENTRY: "shifts.approve_cash_entry",
   REPORTS_VIEW: "reports.view",
   REPORTS_BRANCH_HEALTH: "reports.branch_health",
   PRINTERS_VIEW: "printers.view",

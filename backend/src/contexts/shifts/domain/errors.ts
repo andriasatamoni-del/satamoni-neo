@@ -97,3 +97,15 @@ export class CashDrawerPurchaseItemNotFoundError extends DomainError {
     super("الصنف ده مش موجود في المخزون كمادة خام");
   }
 }
+
+export class CashDrawerEntryNotFoundError extends DomainError {
+  constructor() {
+    super("المصروف/المشترى ده مش موجود");
+  }
+}
+
+export class CashDrawerEntryAlreadyApprovedError extends ConflictDomainError {
+  constructor() {
+    super("الفاتورة دي المحاسب اعتمدها خلاص، مينفعش تتعدّل أو تتمسح");
+  }
+}
