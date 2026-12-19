@@ -5,7 +5,7 @@ import type { Database } from "../../../src/shared/database/database.token";
 
 // Phase 3.1 (BL-05): protected transactions can no longer be approved by the user who created them, so specs that used ONE admin
 // to create and approve now need a second, independent user. Returns a bearer token for a freshly created user of `role`.
-export async function createSecondUser(app: INestApplication, email: string, role: "accountant" | "admin" | "branch_manager" = "accountant", branchId: string | null = null): Promise<{ token: string; id: string }> {
+export async function createSecondUser(app: INestApplication, email: string, role: "accountant" | "admin" | "branch_manager" | "cashier" = "accountant", branchId: string | null = null): Promise<{ token: string; id: string }> {
   const { UserRepository } = await import("../../../src/contexts/identity-access/infrastructure/persistence/user.repository");
   const { User } = await import("../../../src/contexts/identity-access/domain/user.aggregate");
   const { BcryptPasswordHasher } = await import("../../../src/contexts/identity-access/infrastructure/security/bcrypt-password-hasher");

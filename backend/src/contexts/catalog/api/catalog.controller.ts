@@ -113,6 +113,13 @@ export class CatalogController {
     return this.listMenuRecipes.options();
   }
 
+  // تكلفة وصفة كل حجم - لعرض التكلفة ونسبتها من السعر في شاشة قائمة الطعام
+  @Get("variant-costs")
+  @RequirePermission(PERMISSION.CATALOG_ITEMS_VIEW, PERMISSION.CATALOG_RECIPES_MANAGE)
+  variantCosts() {
+    return this.listMenuRecipes.variantCosts();
+  }
+
   @Put("variants/:variantId/recipe")
   @RequirePermission(PERMISSION.CATALOG_ITEMS_MANAGE, PERMISSION.CATALOG_RECIPES_MANAGE)
   async putVariantRecipe(@Param("variantId") variantId: string, @Body() dto: AssignVariantRecipeDto) {
@@ -323,6 +330,8 @@ function toPublicItem(item: MenuItem, variantsWithRecipe?: ReadonlySet<string>) 
     isBest: item.isBest,
     isActive: item.isActive,
     awaitingRecipe: item.awaitingRecipe,
+    addonCategoryIds: item.addonCategoryIds,
+    addonSizeLabel: item.addonSizeLabel,
     hasRecipe,
     variants: item.variants.map((v) => ({
       id: v.id,

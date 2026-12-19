@@ -13,18 +13,10 @@ import { TransactionService } from "../../../../shared/database/transaction-cont
 
 export interface CancelOrderCommand {
   orderId: string;
+  reason: string;
   cancelledBy?: string | null;
 }
 
-// إلغاء طلب حقيقي - عكس كامل لاستهلاك المخزون، status='cancelled'، وعكس القيود المحاسبية (بيع + تكلفة) عن طريق
-// OrderCancelledEvent - أبدًا DELETE، نفس فلسفة الريبو القديم بالظبط ("مسار الاسترجاع الوحيد").
-//
-// Phase 3.1:
-//  * BL-02 - one transaction + a row lock on the order. Concurrent cancels queue on the lock; the first one restores stock and
-//    posts the reversals, every later one sees status=cancelled and is rejected before any write.
-//  * BL-07 - stock is restored from the order's ACTUAL recorded consumption movements (same quantity AND same unit cost as
-//    when it was sold), not recomputed from today's recipe/cost. This keeps inventory valuation and the COGS reversal exact
-//    even if the recipe or item cost changed after the sale, and never "invents" stock for orders that consumed nothing.
 @Injectable()
 export class CancelOrderHandler {
   constructor(
@@ -42,13 +34,11 @@ export class CancelOrderHandler {
     if (!(await this.tx.lockRow("orders", command.orderId))) throw new OrderNotFoundError();
     const order = await this.orders.findById(command.orderId);
     if (!order) throw new OrderNotFoundError();
-    // validate BEFORE any side effect: a completed/cancelled order is rejected here (setStatus throws)
-    order.setStatus("cancelled");
+    order.cancel({ reason: command.reason, cancelledBy: command.cancelledBy ?? null });
 
     const consumed = await this.movements.listByReference("order", order.id);
     const alreadyRestored = await this.movements.listByReference("order_cancellation", order.id);
 
-    // outstanding = consumed - already restored, per ingredient (quantity and cost taken from the original movements)
     const outstanding = new Map<string, { quantity: number; totalCost: number | null }>();
     for (const m of consumed) {
       if (m.movementType !== "CONSUMPTION") continue;

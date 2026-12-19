@@ -59,7 +59,8 @@ export class PaymentControlController {
   ) {}
 
   @Get("payment-methods")
-  @RequirePermission(PERMISSION.PAYMENT_CONTROL_VIEW)
+  // اللي بيسجّل طلبات لازم يختار طريقة الدفع (من غير ما يشوف تقارير ومطابقات الدفع)
+  @RequirePermission(PERMISSION.PAYMENT_CONTROL_VIEW, PERMISSION.ORDERS_CREATE)
   async paymentMethods() {
     return (await this.listPaymentMethods.execute()).map(toPublicPaymentMethod);
   }

@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
+import { INVENTORY_ITEM_REPOSITORY, type InventoryItemRepositoryPort } from "../../inventory/domain/ports/inventory-item-repository.port";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import { OpenShiftHandler } from "../application/commands/open-shift.handler";
 import { CloseShiftHandler } from "../application/commands/close-shift.handler";
@@ -7,6 +8,7 @@ import { PreviewShiftHandler } from "../application/queries/preview-shift.handle
 import { ListShiftsHandler } from "../application/queries/list-shifts.handler";
 import { RegisterCashDrawerEntryHandler } from "../application/commands/register-cash-drawer-entry.handler";
 import { ListCashDrawerEntriesHandler } from "../application/queries/list-cash-drawer-entries.handler";
+import { ApproveCashDrawerEntryHandler, DeleteCashDrawerEntryHandler, UpdateCashDrawerEntryHandler } from "../application/commands/manage-cash-drawer-entry.handlers";
 import { OpenShiftDto } from "./dto/open-shift.dto";
 import { CloseShiftDto } from "./dto/close-shift.dto";
 import { ReviewShiftVarianceDto } from "./dto/review-shift-variance.dto";
@@ -41,9 +43,13 @@ export class ShiftsController {
     private readonly listShifts: ListShiftsHandler,
     private readonly registerCashDrawerEntry: RegisterCashDrawerEntryHandler,
     private readonly listCashDrawerEntries: ListCashDrawerEntriesHandler,
+    private readonly updateCashDrawerEntry: UpdateCashDrawerEntryHandler,
+    private readonly deleteCashDrawerEntry: DeleteCashDrawerEntryHandler,
+    private readonly approveCashDrawerEntry: ApproveCashDrawerEntryHandler,
     private readonly getShiftReconciliation: GetShiftReconciliationHandler,
     private readonly reconcileShift: ReconcileShiftHandler,
-    private readonly listShiftOrders: ListShiftOrdersHandler
+    private readonly listShiftOrders: ListShiftOrdersHandler,
+    @Inject(INVENTORY_ITEM_REPOSITORY) private readonly inventoryItems: InventoryItemRepositoryPort
   ) {}
 
   @BranchScoped()
@@ -141,6 +147,16 @@ export class ShiftsController {
     );
   }
 
+  // أصناف المواد الخام اللي الكاشير يقدر يختار منها في فاتورة المشترى (من غير صلاحية شاشة المخزون)
+  @Get("purchasable-items")
+  @RequirePermission(PERMISSION.SHIFTS_RECORD_CASH_ENTRY)
+  async purchasableItems() {
+    const items = await this.inventoryItems.list();
+    return items
+      .filter((item) => item.itemType === "raw" && !item.archivedAt)
+      .map((item) => ({ id: item.id, name: item.name, unit: item.unit, unitCost: item.unitCost }));
+  }
+
   @BranchScoped()
   @BranchResource("cashier_shifts")
   @Post(":id/cash-drawer-entries")
@@ -153,9 +169,51 @@ export class ShiftsController {
         amount: dto.amount,
         label: dto.label,
         notes: dto.notes,
+        vendorName: dto.vendorName,
+        invoiceNumber: dto.invoiceNumber,
+        items: dto.items,
         createdBy: req.user.id,
       })
     );
+  }
+
+  // الكاشير يعدّل/يمسح المسودة طول ما الشيفت شغال
+  @BranchScoped()
+  @BranchResource("cashier_shifts")
+  @Patch(":id/cash-drawer-entries/:entryId")
+  @RequirePermission(PERMISSION.SHIFTS_RECORD_CASH_ENTRY)
+  async editCashDrawerEntry(@Param("id") id: string, @Param("entryId") entryId: string, @Body() dto: RegisterCashDrawerEntryDto) {
+    return toPublicCashDrawerEntry(
+      await this.updateCashDrawerEntry.execute({
+        shiftId: id,
+        entryId,
+        entryType: dto.entryType,
+        amount: dto.amount,
+        label: dto.label,
+        notes: dto.notes,
+        vendorName: dto.vendorName,
+        invoiceNumber: dto.invoiceNumber,
+        items: dto.items,
+      })
+    );
+  }
+
+  @BranchScoped()
+  @BranchResource("cashier_shifts")
+  @Delete(":id/cash-drawer-entries/:entryId")
+  @HttpCode(204)
+  @RequirePermission(PERMISSION.SHIFTS_RECORD_CASH_ENTRY)
+  async removeCashDrawerEntry(@Param("id") id: string, @Param("entryId") entryId: string) {
+    await this.deleteCashDrawerEntry.execute({ shiftId: id, entryId });
+  }
+
+  // اعتماد المحاسب: القيد المحاسبي ودخول المخزن بيحصلوا هنا
+  @BranchScoped()
+  @BranchResource("cashier_shifts")
+  @Post(":id/cash-drawer-entries/:entryId/approve")
+  @RequirePermission(PERMISSION.SHIFTS_APPROVE_CASH_ENTRY)
+  async approveDrawerEntry(@Param("id") id: string, @Param("entryId") entryId: string, @Req() req: Req_) {
+    return toPublicCashDrawerEntry(await this.approveCashDrawerEntry.execute({ shiftId: id, entryId, approvedBy: req.user.id }));
   }
 
   @BranchScoped()
@@ -221,6 +279,13 @@ function toPublicCashDrawerEntry(entry: CashDrawerEntry) {
     amount: entry.amount,
     label: entry.label,
     notes: entry.notes,
+    vendorName: entry.vendorName,
+    invoiceNumber: entry.invoiceNumber,
+    lines: entry.lines,
     createdAt: entry.createdAt,
+    status: entry.status,
+    approvedBy: entry.approvedBy,
+    approvedAt: entry.approvedAt,
+    updatedAt: entry.updatedAt,
   };
 }

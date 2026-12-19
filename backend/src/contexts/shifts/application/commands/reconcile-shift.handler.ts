@@ -7,6 +7,8 @@ import { businessDate, businessDateString } from "../../../../shared/time/busine
 import { EMPLOYEE_REPOSITORY, type EmployeeRepositoryPort } from "../../../hr-payroll/domain/ports/employee-repository.port";
 import { RegisterPayrollAdjustmentHandler } from "../../../hr-payroll/application/commands/register-payroll-adjustment.handler";
 import { RegisterPurchaseHandler } from "../../../purchases/application/commands/register-purchase.handler";
+import { EventBusService } from "../../../../shared/events/event-bus.service";
+import { ShiftShortageChargedEvent } from "../../domain/events/shift-shortage-charged.event";
 
 export interface ReconcileShiftCommand {
   shiftId: string;
@@ -26,7 +28,8 @@ export class ReconcileShiftHandler {
     @Inject(EMPLOYEE_REPOSITORY) private readonly employees: EmployeeRepositoryPort,
     private readonly registerPayrollAdjustment: RegisterPayrollAdjustmentHandler,
     private readonly registerPurchase: RegisterPurchaseHandler,
-    private readonly tx: TransactionService
+    private readonly tx: TransactionService,
+    private readonly eventBus: EventBusService
   ) {}
 
   async execute(command: ReconcileShiftCommand): Promise<CashierShift> {
@@ -54,6 +57,9 @@ export class ReconcileShiftHandler {
       shortagePurchaseId,
     });
     await this.shifts.save(shift);
+    if (shortageAdjustmentId) {
+      await this.eventBus.publish(new ShiftShortageChargedEvent(shift.id, shift.branchId, shortageAdjustmentId, amount, command.reconciledBy));
+    }
     return shift;
   }
 

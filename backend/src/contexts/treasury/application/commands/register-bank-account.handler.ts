@@ -7,12 +7,13 @@ import { RegisterTreasuryHandler } from "./register-treasury.handler";
 
 export interface RegisterBankAccountCommand {
   bankId: string;
-  name: string; // اسم الخزينة/الحساب المحاسبي الحامل (مش بالضرورة نفس اسم البنك - زي "بنك مصر - فرع الجيزة")
+  name: string;
   accountNumber?: string | null;
   iban?: string | null;
   bankBranchName?: string | null;
   notes?: string | null;
   branchId?: string | null;
+  companyId?: string | null;
 }
 
 @Injectable()
@@ -27,7 +28,7 @@ export class RegisterBankAccountHandler {
     const bank = await this.banks.findById(command.bankId);
     if (!bank) throw new BankNotFoundError();
 
-    const treasury = await this.registerTreasury.execute({ name: command.name, kind: "BANK", branchId: command.branchId });
+    const treasury = await this.registerTreasury.execute({ name: command.name, kind: "BANK", branchId: command.branchId, companyId: command.companyId });
 
     const bankAccount = BankAccount.register({
       bankId: command.bankId,

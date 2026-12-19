@@ -7,6 +7,8 @@ import { BranchRepository } from "../../src/contexts/branches/infrastructure/per
 import { User } from "../../src/contexts/identity-access/domain/user.aggregate";
 import { Branch } from "../../src/contexts/branches/domain/branch.aggregate";
 import { DEMO_MARKER_BRANCH } from "./demo/demo-data";
+import { DriverRepository } from "../../src/contexts/delivery/infrastructure/persistence/driver.repository";
+import { Driver } from "../../src/contexts/delivery/domain/driver.aggregate";
 
 export const DEV_BRANCH_NAME = "فرع التجربة";
 
@@ -69,6 +71,12 @@ export async function seedDev(db: Database): Promise<{ created: number; reset: n
       await repo.save(User.register({ name: account.name, email: account.email, passwordHash: hash, roles: [account.role], branchId: accountBranch }));
       created++;
     }
+  }
+  // حساب الطيار للدخول بس؛ قائمة السائقين في شاشة التوصيل سجل منفصل، فبنضيف له سائق بنفس الاسم في الفرع
+  const driverAccount = DEV_ACCOUNTS.find((a) => a.role === "driver")!;
+  const driverRepo = new DriverRepository(db);
+  if (!(await driverRepo.list({ branchId: branch.id })).some((d) => d.name === driverAccount.name)) {
+    await driverRepo.save(Driver.register({ name: driverAccount.name, branchId: branch.id }));
   }
   return { created, reset, branchName: branch.name };
 }

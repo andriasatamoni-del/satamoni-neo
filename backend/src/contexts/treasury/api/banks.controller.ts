@@ -1,4 +1,7 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseFilters, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
+import type { Request } from "express";
+import type { AuthenticatedUser } from "../../identity-access/api/types";
+import { CompanyScopeService } from "../../companies/application/company-scope.service";
 import { RegisterBankHandler } from "../application/commands/register-bank.handler";
 import { UpdateBankHandler } from "../application/commands/update-bank.handler";
 import { RegisterBankAccountHandler } from "../application/commands/register-bank-account.handler";
@@ -27,7 +30,8 @@ export class BanksController {
     private readonly registerBankAccount: RegisterBankAccountHandler,
     private readonly updateBankAccount: UpdateBankAccountHandler,
     private readonly listBanks: ListBanksHandler,
-    private readonly listBankAccounts: ListBankAccountsHandler
+    private readonly listBankAccounts: ListBankAccountsHandler,
+    private readonly companyScope: CompanyScopeService
   ) {}
 
   @Get()
@@ -52,16 +56,18 @@ export class BanksController {
 
   @Get("accounts")
   @RequirePermission(PERMISSION.BANKS_VIEW)
-  async accounts(@Query() query: ListQueryDto) {
+  async accounts(@Query() query: ListQueryDto, @Query("companyId") companyId: string | undefined, @Req() req: Request & { user: AuthenticatedUser }) {
     const page = pageRequestOf(query);
-    const rows = await this.listBankAccounts.execute();
+    const company = await this.companyScope.filterFor(req.user, companyId);
+    const rows = await this.listBankAccounts.execute(company ? { companyId: company } : undefined);
     return listResponse(pageOfRows(rows, page), rows.length, page);
   }
 
   @Post("accounts")
   @RequirePermission(PERMISSION.BANKS_MANAGE)
-  async createAccount(@Body() dto: RegisterBankAccountDto) {
-    const bankAccount = await this.registerBankAccount.execute(dto);
+  async createAccount(@Body() dto: RegisterBankAccountDto, @Req() req: Request & { user: AuthenticatedUser }) {
+    const companyId = dto.branchId ? null : await this.companyScope.requireOne(req.user, dto.companyId);
+    const bankAccount = await this.registerBankAccount.execute({ ...dto, companyId });
     return { id: bankAccount.id, bankId: bankAccount.bankId, treasuryId: bankAccount.treasuryId };
   }
 

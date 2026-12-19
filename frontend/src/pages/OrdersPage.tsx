@@ -19,14 +19,16 @@ import { useCreateOrder } from "./orders/useCreateOrder";
 import { errorMessage } from "../shared/api/errorMessage";
 import { usePosBranches } from "./orders/usePosBranches";
 import { usePosCatalog } from "./orders/usePosCatalog";
-import type { MenuItem, PriceMenu } from "./orders/posTypes";
+import type { MenuItem, Order, PriceMenu } from "./orders/posTypes";
+import { draftFromOrder, editExtras, orderToCartLines, type OrderEdit } from "./orders/editOrder";
+import { Button } from "../shared/ui/Button";
 
 export function OrdersPage() {
   const { user } = useAuth();
   const canCreateOrders = can(user, PERMISSION.ORDERS_CREATE);
   const canManageOrders = can(user, PERMISSION.ORDERS_MANAGE);
   const canSeeCatalog = can(user, PERMISSION.CATALOG_ITEMS_VIEW, PERMISSION.CATALOG_ITEMS_MANAGE);
-  const canSeePaymentMethods = can(user, PERMISSION.PAYMENT_CONTROL_VIEW);
+  const canSeePaymentMethods = can(user, PERMISSION.PAYMENT_CONTROL_VIEW, PERMISSION.ORDERS_CREATE);
 
   const { branches, canListBranches, defaultBranchId } = usePosBranches();
   const [branchId, setBranchId] = useState(defaultBranchId);
@@ -35,10 +37,29 @@ export function OrdersPage() {
 
   const cart = useCart();
   const orderDraft = useOrderDraft();
+  const [editing, setEditing] = useState<OrderEdit | null>(null);
   const createOrder = useCreateOrder(() => {
     cart.clear();
     orderDraft.resetForNextOrder();
+    setEditing(null);
   });
+
+  // التعديل = الأوردر بيتحمّل في السلة، ولما يتسجّل الأصلي بيتلغي والجديد ياخد نفس الرقم
+  function startEdit(order: Order) {
+    cart.clear();
+    cart.addLines(orderToCartLines(order, catalog));
+    orderDraft.update(draftFromOrder(order));
+    if (order.branchId !== branchId) setBranchId(order.branchId);
+    setEditing({ order, extras: editExtras(order) });
+    createOrder.reset();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function stopEdit() {
+    cart.clear();
+    orderDraft.resetForNextOrder();
+    setEditing(null);
+  }
   const [pickerItem, setPickerItem] = useState<MenuItem | null>(null);
   const [pendingPriceMenu, setPendingPriceMenu] = useState<PriceMenu | null>(null);
   const { priceMenu } = orderDraft.draft;
@@ -72,7 +93,7 @@ export function OrdersPage() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    createOrder.mutate({ branchId, draft: orderDraft.draft, lines: cart.lines });
+    createOrder.mutate({ branchId, draft: orderDraft.draft, lines: cart.lines, extras: editing?.extras });
   }
 
   return (
@@ -91,6 +112,15 @@ export function OrdersPage() {
           </Select>
         </Field>
       </div>
+
+      {canCreateOrders && editing && (
+        <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm font-bold text-sky-800">
+          <span>
+            بتعدّل الأوردر {editing.order.orderNumber ? `#${editing.order.orderNumber}` : ""} — شيل أو زوّد أصناف من السلة. الحفظ هيلغي الأوردر القديم ويسجّل المعدّل بنفس الرقم.
+          </span>
+          <Button size="sm" variant="secondary" type="button" onClick={stopEdit}>إلغاء التعديل</Button>
+        </div>
+      )}
 
       {canCreateOrders && (
         <form onSubmit={handleSubmit}>
@@ -111,6 +141,7 @@ export function OrdersPage() {
               branchSelected={branchId !== ""}
               isSubmitting={createOrder.isPending}
               error={errorMessage(createOrder.error)}
+              submitLabel={editing ? "حفظ التعديل" : undefined}
             />
           </div>
         </form>
@@ -120,6 +151,7 @@ export function OrdersPage() {
         <ItemPickerDialog
           key={pickerItem.id}
           item={pickerItem}
+          categoryName={catalog.categories.find((c) => c.id === pickerItem.categoryId)?.name}
           priceMenu={priceMenu}
           addons={sellableAddons(catalog.addons, priceMenu)}
           removableIngredientsOf={catalog.removableIngredientsOf}
@@ -144,6 +176,7 @@ export function OrdersPage() {
         branchId={branchId}
         canManageOrders={canManageOrders}
         describeOrderLine={catalog.describeOrderLine}
+        onEditOrder={canCreateOrders ? startEdit : undefined}
       />
     </div>
   );

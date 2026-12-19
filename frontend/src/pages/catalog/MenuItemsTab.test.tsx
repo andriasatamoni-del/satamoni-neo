@@ -34,7 +34,7 @@ describe("MenuItemsTab recipe tag", () => {
     expect(await screen.findByText("شاورما")).toBeTruthy();
 
     const tag = screen.getByText("مفيش وصفة");
-    expect(tag.closest("a")?.getAttribute("href")).toBe("/production?tab=recipe-links&item=item-new");
+    expect(tag.closest("a")?.getAttribute("href")).toBe("/catalog?tab=recipe-links&item=item-new");
 
     const [blocked, allowed] = screen.getAllByRole("button", { name: "تفعيل" }) as HTMLButtonElement[];
     expect(blocked.disabled).toBe(true);

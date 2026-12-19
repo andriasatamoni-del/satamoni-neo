@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartLineTotal, itemPriceLabel, needsOptionPicker, sellableAddons, sellableVariants } from "./menuPricing";
+import { addonsForItem, cartLineTotal, itemPriceLabel, needsOptionPicker, sellableAddons, sellableVariants } from "./menuPricing";
 import type { CartLine, MenuItem, MenuItemVariant } from "./posTypes";
 
 function item(variants: MenuItemVariant[]): MenuItem {
@@ -45,7 +45,7 @@ describe("sellableAddons", () => {
   };
 
   it("prices each active addon by the chosen menu", () => {
-    expect(sellableAddons([cheese], "regular")).toEqual([{ menuItemId: "a1", variantId: "av1", name: "جبنة", salePrice: 15 }]);
+    expect(sellableAddons([cheese], "regular")).toEqual([{ menuItemId: "a1", variantId: "av1", name: "جبنة", salePrice: 15, categoryIds: [], sizeLabel: null }]);
     expect(sellableAddons([cheese], "talabat")[0].salePrice).toBe(20);
   });
 
@@ -62,5 +62,58 @@ describe("cartLineTotal", () => {
       without: [],
     };
     expect(cartLineTotal(line)).toBe((50 + 30 + 10) * 2);
+  });
+});
+
+describe("addonsForItem", () => {
+  const base = { menuItemId: "x", variantId: "xv", name: "x", salePrice: 10 };
+  const any = { ...base, menuItemId: "any", categoryIds: [], sizeLabel: null };
+  const pizzaLarge = { ...base, menuItemId: "pl", categoryIds: ["pizza"], sizeLabel: "كبير" };
+  const fries = { ...base, menuItemId: "f", categoryIds: ["fries"], sizeLabel: null };
+  const all = [any, pizzaLarge, fries];
+  const pizza = { categoryId: "pizza", variants: [{ id: "v1", label: "وسط", price: 1, talabatPrice: 1 }, { id: "v2", label: "كبير", price: 2, talabatPrice: 2 }] };
+
+  it("keeps only addons for the item's category and chosen size", () => {
+    expect(addonsForItem(all, pizza, "كبير").map((a) => a.menuItemId)).toEqual(["any", "pl"]);
+    expect(addonsForItem(all, pizza, "وسط").map((a) => a.menuItemId)).toEqual(["any"]);
+  });
+
+  it("ignores the size rule for single-size items and returns all without an item", () => {
+    expect(addonsForItem(all, { categoryId: "pizza", variants: [pizza.variants[0]] }, "وسط").map((a) => a.menuItemId)).toEqual(["any", "pl"]);
+    expect(addonsForItem(all, undefined, undefined)).toHaveLength(3);
+  });
+});
+
+describe("addon matching by name when the addon has no categories or size set", () => {
+  const addon = (name: string) => ({ menuItemId: name, variantId: name, name, salePrice: 10, categoryIds: [], sizeLabel: null });
+  const ADDONS = [
+    addon("اضافة بسطرمة (بيتزا وسط)"),
+    addon("اضافة بسطرمة (فطير كبير)"),
+    addon("إضافة وش بيتزا (مخصوص) (كبير)"),
+    addon("اضافة جبنة كيري (فطير M)"),
+    addon("اضافة حشو للاطراف (Medium)"),
+    addon("صوص زيادة"),
+  ];
+  const pizza = { categoryId: "c-pizza", name: "بيتزا بسطرمة", categoryName: "البيتزا", variants: [{ id: "m", label: "وسط", price: 150, talabatPrice: 0 }, { id: "l", label: "كبير", price: 220, talabatPrice: 0 }] };
+  const pie = { categoryId: "c-pie", name: "مشكل جبن", categoryName: "الفطير الحادق", variants: [{ id: "m", label: "وسط", price: 100, talabatPrice: 0 }, { id: "l", label: "كبير", price: 150, talabatPrice: 0 }] };
+  const names = (list: { name: string }[]) => list.map((a) => a.name);
+
+  it("shows a medium pizza only medium and pizza add-ons", () => {
+    expect(names(addonsForItem(ADDONS, pizza, "وسط"))).toEqual(["اضافة بسطرمة (بيتزا وسط)", "اضافة حشو للاطراف (Medium)", "صوص زيادة"]);
+  });
+
+  it("shows a large pizza only large pizza add-ons", () => {
+    expect(names(addonsForItem(ADDONS, pizza, "كبير"))).toEqual(["إضافة وش بيتزا (مخصوص) (كبير)", "صوص زيادة"]);
+  });
+
+  it("matches M/L sizes for pies", () => {
+    expect(names(addonsForItem(ADDONS, pie, "وسط"))).toEqual(["اضافة جبنة كيري (فطير M)", "اضافة حشو للاطراف (Medium)", "صوص زيادة"]);
+  });
+});
+
+describe("sellableVariants order", () => {
+  it("puts medium before large whatever the stored order", () => {
+    const item = { variants: [{ id: "l", label: "كبير", price: 220, talabatPrice: 250 }, { id: "m", label: "وسط", price: 150, talabatPrice: 170 }] } as never;
+    expect(sellableVariants(item, "regular").map((v) => v.label)).toEqual(["وسط", "كبير"]);
   });
 });

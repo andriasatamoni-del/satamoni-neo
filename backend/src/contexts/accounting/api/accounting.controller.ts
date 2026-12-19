@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, UseFilters, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import { RegisterAccountHandler } from "../application/commands/register-account.handler";
 import { RegisterJournalEntryHandler } from "../application/commands/register-journal-entry.handler";
@@ -11,6 +11,9 @@ import { ListJournalEntriesHandler } from "../application/queries/list-journal-e
 import { GetTrialBalanceHandler } from "../application/queries/get-trial-balance.handler";
 import { GetGeneralLedgerHandler } from "../application/queries/get-general-ledger.handler";
 import { GetIncomeStatementHandler } from "../application/queries/get-income-statement.handler";
+import { GetBalanceSheetHandler } from "../application/queries/get-balance-sheet.handler";
+import { UpdateAccountHandler } from "../application/commands/update-account.handler";
+import { UpdateAccountDto } from "./dto/update-account.dto";
 import { ListPeriodsHandler } from "../application/queries/list-periods.handler";
 import { ListFiscalYearClosingsHandler } from "../application/queries/list-fiscal-year-closings.handler";
 import { AccountingRepairService } from "../application/services/accounting-repair.service";
@@ -42,6 +45,25 @@ import type { JournalEntry } from "../domain/journal-entry.aggregate";
 import type { AccountingPeriod } from "../domain/accounting-period.aggregate";
 import type { FiscalYearClosing } from "../domain/fiscal-year-closing.aggregate";
 import { PERMISSION } from "../../identity-access/domain/permission";
+import { CompanyScopeService } from "../../companies/application/company-scope.service";
+import { PostingAccountsService } from "../application/services/posting-accounts.service";
+import { BalanceTransferService } from "../application/services/balance-transfer.service";
+import { ExecuteBalanceTransferDto } from "./dto/balance-transfer.dto";
+import { WALLET_CHANNELS, WalletReconciliationService, type WalletChannel } from "../application/services/wallet-reconciliation.service";
+import { WalletTransferDto } from "./dto/wallet-reconciliation.dto";
+import { BranchProfitabilityService } from "../application/services/branch-profitability.service";
+import { FiscalYearService } from "../application/services/fiscal-year.service";
+import { ReopenFiscalYearDto } from "./dto/reopen-fiscal-year.dto";
+import { FixedAssetsService } from "../application/services/fixed-assets.service";
+import { CashFlowService } from "../application/services/cash-flow.service";
+import { SupplierAgingService } from "../application/services/supplier-aging.service";
+import { BudgetService } from "../application/services/budget.service";
+import { VatService } from "../application/services/vat.service";
+import { RegisterVatDocumentDto, SaveBudgetDto, VoidVatDocumentDto } from "./dto/budget-vat.dto";
+import { DepreciationRunDto, DisposeFixedAssetDto, RegisterFixedAssetDto } from "./dto/fixed-assets.dto";
+import { SetPostingAccountDto, ClearPostingAccountDto, ApplyPostingDefaultsDto } from "./dto/posting-account.dto";
+
+type AuthedRequest = Request & { user: AuthenticatedUser };
 
 @Controller("accounting")
 @UseGuards(JwtAuthGuard, PermissionsGuard, BranchScopeGuard)
@@ -61,41 +83,64 @@ export class AccountingController {
     private readonly closeFiscalYear: CloseFiscalYearHandler,
     private readonly listPeriods: ListPeriodsHandler,
     private readonly listFiscalYearClosings: ListFiscalYearClosingsHandler,
-    private readonly repairService: AccountingRepairService
+    private readonly repairService: AccountingRepairService,
+    private readonly companyScope: CompanyScopeService,
+    private readonly postingAccounts: PostingAccountsService,
+    private readonly balanceTransfer: BalanceTransferService,
+    private readonly walletReconciliation: WalletReconciliationService,
+    private readonly branchProfitability: BranchProfitabilityService,
+    private readonly fiscalYear: FiscalYearService,
+    private readonly fixedAssets: FixedAssetsService,
+    private readonly cashFlow: CashFlowService,
+    private readonly supplierAging: SupplierAgingService,
+    private readonly budget: BudgetService,
+    private readonly vat: VatService,
+    private readonly updateAccount: UpdateAccountHandler,
+    private readonly getBalanceSheet: GetBalanceSheetHandler
   ) {}
 
   @Get("accounts")
   @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
-  async accounts(@Query() query: ListQueryDto) {
+  async accounts(@Query() query: ListQueryDto, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
     const page = pageRequestOf(query);
-    const { rows, total } = await this.listAccounts.execute(page);
+    const { rows, total } = await this.listAccounts.execute(page, await this.companyScope.filterFor(req.user, companyId));
     return listResponse(rows.map(toPublicAccount), total, page);
   }
 
   @Post("accounts")
   @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
-  async createAccount(@Body() dto: RegisterAccountDto) {
-    return toPublicAccount(await this.registerAccount.execute(dto));
+  async createAccount(@Body() dto: RegisterAccountDto, @Req() req: AuthedRequest) {
+    const companyId = await this.companyScope.requireOne(req.user, dto.companyId);
+    return toPublicAccount(await this.registerAccount.execute({ ...dto, companyId }));
+  }
+
+  @Patch("accounts/:id")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async editAccount(@Param("id") id: string, @Body() dto: UpdateAccountDto, @Req() req: AuthedRequest) {
+    const account = await this.updateAccount.load(id);
+    await this.companyScope.assertCanAccess(req.user, account.companyId ?? "");
+    return toPublicAccount(await this.updateAccount.execute({ ...dto, accountId: id }, account));
   }
 
   @Get("journal-entries")
   @BranchScoped()
   @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
-  async journalEntries(@Query() query: ListJournalEntriesQueryDto, @CurrentBranchScope() scope: BranchScope) {
+  async journalEntries(@Query() query: ListJournalEntriesQueryDto, @CurrentBranchScope() scope: BranchScope, @Req() req: AuthedRequest) {
     const { page, filter } = splitListQuery(query);
-    const { entries, total } = await this.listJournalEntries.execute({ ...filter, branchId: scopedBranchId(scope, filter.branchId) }, page);
+    const companyId = (await this.companyScope.filterFor(req.user, filter.companyId)) ?? undefined;
+    const { entries, total } = await this.listJournalEntries.execute({ ...filter, companyId, branchId: scopedBranchId(scope, filter.branchId) }, page);
     return listResponse(entries.map(toPublicEntry), total, page);
   }
 
-  // قيد يدوي جديد - دايمًا DRAFT (sourceType مفروض "manual" من السيرفر، مش من العميل)، محتاج
-  // /post منفصل بصلاحية accounting.post - راجع تعليق RegisterJournalEntryDto وJournalEntry.post()
   @Post("journal-entries")
   @BranchScoped()
   @RequirePermission(PERMISSION.ACCOUNTING_CREATE)
-  async createJournalEntry(@Body() dto: RegisterJournalEntryDto, @Req() req: Request & { user: AuthenticatedUser }) {
+  async createJournalEntry(@Body() dto: RegisterJournalEntryDto, @Req() req: AuthedRequest) {
+    const companyId = dto.branchId && !dto.companyId ? undefined : await this.companyScope.requireOne(req.user, dto.companyId);
     return toPublicEntry(
       await this.registerJournalEntry.execute({
         ...dto,
+        companyId,
         sourceType: "manual",
         entryDate: dto.entryDate ? new Date(dto.entryDate) : undefined,
         createdBy: req.user.id,
@@ -107,7 +152,7 @@ export class AccountingController {
   @BranchScoped()
   @BranchResource("journal_entries")
   @RequirePermission(PERMISSION.ACCOUNTING_POST)
-  async postJournalEntryRoute(@Param("id") id: string, @Req() req: Request & { user: AuthenticatedUser }) {
+  async postJournalEntryRoute(@Param("id") id: string, @Req() req: AuthedRequest) {
     return toPublicEntry(await this.postJournalEntry.execute({ entryId: id, postedBy: req.user.id }));
   }
 
@@ -115,15 +160,21 @@ export class AccountingController {
   @BranchScoped()
   @BranchResource("journal_entries")
   @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
-  async reverse(@Param("id") id: string, @Body() dto: ReverseJournalEntryDto, @Req() req: Request & { user: AuthenticatedUser }) {
+  async reverse(@Param("id") id: string, @Body() dto: ReverseJournalEntryDto, @Req() req: AuthedRequest) {
     return toPublicEntry(await this.reverseJournalEntry.execute({ entryId: id, reversedBy: req.user.id, reason: dto.reason }));
   }
 
   @Get("reports/trial-balance")
   @BranchScoped()
   @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
-  async trialBalance(@Query("asOf") asOf: string | undefined, @Query("branchId") branchId: string | undefined) {
-    return this.getTrialBalance.execute(asOf ? utcMidnight(asOf) : businessDate(), branchId ?? null);
+  async trialBalance(
+    @Query("asOf") asOf: string | undefined,
+    @Query("branchId") branchId: string | undefined,
+    @Query("companyId") companyId: string | undefined,
+    @Req() req: AuthedRequest
+  ) {
+    const company = await this.companyScope.filterFor(req.user, companyId);
+    return this.getTrialBalance.execute(asOf ? utcMidnight(asOf) : businessDate(), branchId ?? null, company);
   }
 
   @Get("reports/general-ledger")
@@ -132,11 +183,13 @@ export class AccountingController {
     @Query("accountId") accountId: string,
     @Query("from") from: string | undefined,
     @Query("to") to: string | undefined,
-    @Req() req: Request & { user: AuthenticatedUser }
+    @Req() req: AuthedRequest
   ) {
-    requireCompanyWide(req.user); // the ledger spans every branch
+    requireCompanyWide(req.user);
     const range = resolveReportRange(from, to, DEFAULT_GENERAL_LEDGER_RANGE_DAYS);
-    return this.getGeneralLedger.execute(accountId, range.fromTs, range.toTs);
+    const ledger = await this.getGeneralLedger.execute(accountId, range.fromTs, range.toTs);
+    await this.companyScope.assertCanAccess(req.user, ledger.account.companyId);
+    return ledger;
   }
 
   @Get("reports/income-statement")
@@ -145,10 +198,204 @@ export class AccountingController {
   async incomeStatement(
     @Query("from") from: string | undefined,
     @Query("to") to: string | undefined,
-    @Query("branchId") branchId: string | undefined
+    @Query("branchId") branchId: string | undefined,
+    @Query("companyId") companyId: string | undefined,
+    @Req() req: AuthedRequest
   ) {
     const range = resolveReportRange(from, to, DEFAULT_INCOME_STATEMENT_RANGE_DAYS);
-    return this.getIncomeStatement.execute(range.fromTs, range.toTs, branchId ?? null);
+    const company = await this.companyScope.filterFor(req.user, companyId);
+    return this.getIncomeStatement.execute(range.fromTs, range.toTs, branchId ?? null, company);
+  }
+
+  @Get("reports/branch-profitability")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async branchProfitabilityReport(
+    @Query("from") from: string | undefined,
+    @Query("to") to: string | undefined,
+    @Query("allocation") allocation: string | undefined,
+    @Query("companyId") companyId: string | undefined,
+    @Req() req: AuthedRequest
+  ) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    const range = resolveReportRange(from, to, DEFAULT_INCOME_STATEMENT_RANGE_DAYS);
+    if (range.fromTs > range.toTs) throw new BadRequestException("تاريخ البداية بعد تاريخ النهاية");
+    return this.branchProfitability.report(company, range.fromTs, range.toTs, allocation === "revenue" ? "revenue" : "none");
+  }
+
+  @Get("reports/cash-flow")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async cashFlowReport(
+    @Query("from") from: string | undefined,
+    @Query("to") to: string | undefined,
+    @Query("companyId") companyId: string | undefined,
+    @Req() req: AuthedRequest
+  ) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    const range = resolveReportRange(from, to, DEFAULT_INCOME_STATEMENT_RANGE_DAYS);
+    if (range.fromTs > range.toTs) throw new BadRequestException("تاريخ البداية بعد تاريخ النهاية");
+    return this.cashFlow.report(company, range.fromTs, range.toTs);
+  }
+
+  @Get("reports/supplier-aging")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async supplierAgingReport(@Query("asOf") asOf: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    if (asOf && !/^\d{4}-\d{2}-\d{2}$/.test(asOf)) throw new BadRequestException("التاريخ لازم يكون بالشكل YYYY-MM-DD");
+    return this.supplierAging.report(await this.companyScope.requireOne(req.user, companyId), asOf ? utcMidnight(asOf) : businessDate());
+  }
+
+  @Get("budget")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async getBudget(@Query("year") year: string | undefined, @Query("branchId") branchId: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    return this.budget.get(await this.companyScope.requireOne(req.user, companyId), parseYear(year), branchId || null);
+  }
+
+  @Put("budget")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async saveBudget(@Body() dto: SaveBudgetDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.budget.save({ companyId: company, year: dto.year, branchId: dto.branchId ?? null, lines: dto.lines, by: req.user.id });
+  }
+
+  @Get("reports/budget-vs-actual")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async budgetVsActual(
+    @Query("year") year: string | undefined,
+    @Query("fromMonth") fromMonth: string | undefined,
+    @Query("toMonth") toMonth: string | undefined,
+    @Query("branchId") branchId: string | undefined,
+    @Query("companyId") companyId: string | undefined,
+    @Req() req: AuthedRequest
+  ) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    return this.budget.vsActual(company, parseYear(year), fromMonth ? Number(fromMonth) : 1, toMonth ? Number(toMonth) : 12, branchId || null);
+  }
+
+  @Get("vat/report")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async vatReport(@Query("from") from: string | undefined, @Query("to") to: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const re = /^\d{4}-(0[1-9]|1[0-2])$/;
+    if (!from || !re.test(from) || (to && !re.test(to))) throw new BadRequestException("الشهر لازم يكون بالشكل YYYY-MM");
+    return this.vat.report(await this.companyScope.requireOne(req.user, companyId), from, to || from);
+  }
+
+  @Post("vat/documents")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async registerVatDocument(@Body() dto: RegisterVatDocumentDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.vat.register({
+      companyId: company,
+      kind: dto.kind,
+      date: utcMidnight(dto.date.slice(0, 10)),
+      period: dto.period ?? null,
+      branchId: dto.branchId ?? null,
+      documentNumber: dto.documentNumber ?? null,
+      partyName: dto.partyName ?? null,
+      supplierId: dto.supplierId ?? null,
+      netAmount: dto.netAmount ?? 0,
+      vatAmount: dto.vatAmount,
+      rate: dto.rate ?? null,
+      counterAccountId: dto.counterAccountId ?? null,
+      notes: dto.notes ?? null,
+      by: req.user.id,
+    });
+  }
+
+  @Post("vat/documents/:id/void")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async voidVatDocument(@Param("id") id: string, @Body() dto: VoidVatDocumentDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    await this.vat.void(await this.companyScope.requireOne(req.user, dto.companyId), id, dto.reason, req.user.id);
+    return { ok: true };
+  }
+
+  @Get("fixed-assets")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async listFixedAssets(@Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    return this.fixedAssets.list(await this.companyScope.requireOne(req.user, companyId));
+  }
+
+  @Post("fixed-assets")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async registerFixedAsset(@Body() dto: RegisterFixedAssetDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.fixedAssets.register({
+      companyId: company,
+      name: dto.name.trim(),
+      branchId: dto.branchId ?? null,
+      assetAccountId: dto.assetAccountId,
+      acquisitionDate: utcMidnight(dto.acquisitionDate.slice(0, 10)),
+      cost: dto.cost,
+      salvageValue: dto.salvageValue ?? 0,
+      usefulLifeMonths: dto.usefulLifeMonths,
+      depreciationStart: dto.depreciationStart ? utcMidnight(`${dto.depreciationStart.slice(0, 7)}-01`) : null,
+      openingAccumulated: dto.openingAccumulated ?? 0,
+      paymentAccountId: dto.paymentAccountId ?? null,
+      notes: dto.notes?.trim() || null,
+      by: req.user.id,
+    });
+  }
+
+  @Delete("fixed-assets/:id")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async removeFixedAsset(@Param("id") id: string, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    await this.fixedAssets.remove(await this.companyScope.requireOne(req.user, companyId), id, req.user.id);
+    return { ok: true };
+  }
+
+  @Post("fixed-assets/:id/dispose")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async disposeFixedAsset(@Param("id") id: string, @Body() dto: DisposeFixedAssetDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.fixedAssets.dispose({
+      companyId: company,
+      assetId: id,
+      disposalDate: utcMidnight(dto.disposalDate.slice(0, 10)),
+      proceeds: dto.proceeds,
+      proceedsAccountId: dto.proceedsAccountId ?? null,
+      by: req.user.id,
+    });
+  }
+
+  @Get("depreciation/preview")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async depreciationPreview(@Query("period") period: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    if (!period || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new BadRequestException("الشهر لازم يكون بالشكل YYYY-MM");
+    return this.fixedAssets.preview(await this.companyScope.requireOne(req.user, companyId), period);
+  }
+
+  @Post("depreciation/run")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async runDepreciation(@Body() dto: DepreciationRunDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    return this.fixedAssets.run(await this.companyScope.requireOne(req.user, dto.companyId), dto.period, req.user.id);
+  }
+
+  @Post("depreciation/undo")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async undoDepreciation(@Body() dto: DepreciationRunDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    return this.fixedAssets.undo(await this.companyScope.requireOne(req.user, dto.companyId), dto.period, req.user.id);
+  }
+
+  @Get("reports/balance-sheet")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async balanceSheet(@Query("asOf") asOf: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    return this.getBalanceSheet.execute(asOf ? utcMidnight(asOf) : businessDate(), company);
   }
 
   @Get("periods")
@@ -162,7 +409,7 @@ export class AccountingController {
   async closeAccountingPeriod(
     @Param("year") year: string,
     @Param("month") month: string,
-    @Req() req: Request & { user: AuthenticatedUser }
+    @Req() req: AuthedRequest
   ) {
     const y = Number(year);
     const m = Number(month);
@@ -172,28 +419,136 @@ export class AccountingController {
 
   @Get("fiscal-year-closings")
   @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
-  async fiscalYearClosings(@Query() query: ListQueryDto) {
+  async fiscalYearClosings(@Query() query: ListQueryDto, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
     const page = pageRequestOf(query);
-    const { rows, total } = await this.listFiscalYearClosings.execute(page);
+    const { rows, total } = await this.listFiscalYearClosings.execute(page, await this.companyScope.filterFor(req.user, companyId));
     return listResponse(rows.map(toPublicFiscalYearClosing), total, page);
+  }
+
+  @Get("fiscal-year-closings/preview")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE, PERMISSION.ACCOUNTING_CLOSE_YEAR)
+  async fiscalYearPreview(@Query("year") year: string | undefined, @Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const y = Number(year);
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) throw new BadRequestException("السنة مش صحيحة");
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    return this.fiscalYear.preview(company, y);
+  }
+
+  @Post("fiscal-year-closings/:year/reopen")
+  @RequirePermission(PERMISSION.ACCOUNTING_CLOSE_YEAR)
+  async reopenFiscalYear(@Param("year") year: string, @Body() dto: ReopenFiscalYearDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const y = Number(year);
+    if (!Number.isInteger(y)) throw new BadRequestException("السنة مش صحيحة");
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.fiscalYear.reopen(company, y, req.user.id, dto.reason.trim());
   }
 
   @Post("fiscal-year-closings")
   @RequirePermission(PERMISSION.ACCOUNTING_CLOSE_YEAR)
-  async closeYear(@Body() dto: CloseFiscalYearDto, @Req() req: Request & { user: AuthenticatedUser }) {
-    return toPublicFiscalYearClosing(await this.closeFiscalYear.execute({ year: dto.year, closedBy: req.user.id }));
+  async closeYear(@Body() dto: CloseFiscalYearDto, @Req() req: AuthedRequest) {
+    const companyId = await this.companyScope.requireOne(req.user, dto.companyId);
+    return toPublicFiscalYearClosing(await this.closeFiscalYear.execute({ year: dto.year, companyId, closedBy: req.user.id }));
   }
 
-  // ---- Phase 3.1 (BL-08): reliability of automatic postings ----
 
-  // Is the chart of accounts complete for the automatic postings? (and which enforcement mode is active)
   @Get("readiness")
   @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
-  async readiness() {
-    return this.repairService.readiness();
+  async readiness(@Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    return this.repairService.readiness(await this.companyScope.filterFor(req.user, companyId));
   }
 
-  // Business transactions that should have a journal (or a reversal) but do not - the durable record of missing postings
+  @Get("wallet-reconciliation")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
+  async walletReconciliationReport(
+    @Query("companyId") companyId: string | undefined,
+    @Query("channel") channel: string | undefined,
+    @Query("from") from: string | undefined,
+    @Query("to") to: string | undefined,
+    @Req() req: AuthedRequest
+  ) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    if (!WALLET_CHANNELS.includes(channel as WalletChannel)) throw new BadRequestException("القناة لازم تكون instapay أو orange_cash");
+    const isDate = (d: string | undefined): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
+    const today = businessDateString();
+    const toDate = isDate(to) ? to : today;
+    const fromDate = isDate(from) ? from : `${toDate.slice(0, 8)}01`;
+    if (fromDate > toDate) throw new BadRequestException("تاريخ البداية بعد تاريخ النهاية");
+    return this.walletReconciliation.report(company, channel as WalletChannel, fromDate, toDate);
+  }
+
+  @Post("wallet-transfers")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async walletTransfer(@Body() dto: WalletTransferDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.walletReconciliation.transfer({
+      companyId: company,
+      channel: dto.channel,
+      entryDate: utcMidnight(dto.entryDate.slice(0, 10)),
+      amount: dto.amount,
+      fee: dto.fee ?? 0,
+      toAccountId: dto.toAccountId,
+      reference: dto.reference?.trim() || null,
+      by: req.user.id,
+    });
+  }
+
+  @Get("balance-transfer/preview")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async previewBalanceTransfer(@Query("companyId") companyId: string | undefined, @Query("asOf") asOf: string | undefined, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, companyId);
+    return this.balanceTransfer.preview(company, asOf ? utcMidnight(asOf) : businessDate());
+  }
+
+  @Post("balance-transfer")
+  @RequirePermission(PERMISSION.ACCOUNTING_MANAGE)
+  async executeBalanceTransfer(@Body() dto: ExecuteBalanceTransferDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    const company = await this.companyScope.requireOne(req.user, dto.companyId);
+    return this.balanceTransfer.execute({
+      companyId: company,
+      entryDate: utcMidnight(dto.entryDate.slice(0, 10)),
+      mappings: dto.mappings.map((m) => ({ fromAccountId: m.fromAccountId, branchId: m.branchId ?? null, toAccountId: m.toAccountId })),
+      switchPostingRoles: !!dto.switchPostingRoles,
+      deactivateLegacy: !!dto.deactivateLegacy,
+      by: req.user.id,
+    });
+  }
+
+  @Get("posting-accounts")
+  @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE, PERMISSION.COMPANIES_MANAGE)
+  async listPostingAccounts(@Query("companyId") companyId: string | undefined, @Req() req: AuthedRequest) {
+    return this.postingAccounts.overview(await this.companyScope.requireOne(req.user, companyId));
+  }
+
+  @Put("posting-accounts")
+  @RequirePermission(PERMISSION.COMPANIES_MANAGE)
+  async setPostingAccount(@Body() dto: SetPostingAccountDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    await this.postingAccounts.set({ ...dto, branchId: dto.branchId ?? null, updatedBy: req.user.id });
+    return this.postingAccounts.overview(dto.companyId);
+  }
+
+  @Delete("posting-accounts")
+  @RequirePermission(PERMISSION.COMPANIES_MANAGE)
+  async clearPostingAccount(@Query() dto: ClearPostingAccountDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    await this.postingAccounts.clear({ ...dto, branchId: dto.branchId ?? null });
+    return this.postingAccounts.overview(dto.companyId);
+  }
+
+  @Post("posting-accounts/apply-defaults")
+  @RequirePermission(PERMISSION.COMPANIES_MANAGE)
+  async applyPostingDefaults(@Body() dto: ApplyPostingDefaultsDto, @Req() req: AuthedRequest) {
+    requireCompanyWide(req.user);
+    await this.postingAccounts.applyDefaults(dto.companyId, { includeManual: !!dto.includeManual, updatedBy: req.user.id });
+    return this.postingAccounts.overview(dto.companyId);
+  }
+
   @Get("reports/journal-coverage")
   @BranchScoped()
   @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
@@ -205,18 +560,16 @@ export class AccountingController {
     });
   }
 
-  // Auto-posted journals whose entry_date differs from the Cairo business date of their transaction (reported, never rewritten)
   @Get("reports/business-date-drift")
   @RequirePermission(PERMISSION.ACCOUNTING_VIEW, PERMISSION.ACCOUNTING_MANAGE)
-  async businessDateDrift(@Req() req: Request & { user: AuthenticatedUser }) {
+  async businessDateDrift(@Req() req: AuthedRequest) {
     requireCompanyWide(req.user);
     return this.repairService.businessDateDrift();
   }
 
-  // Safe, idempotent repost of missing journals (see AccountingRepairService). Audited per item.
   @Post("repair/journals")
   @RequirePermission(PERMISSION.ACCOUNTING_REPAIR)
-  async repairJournals(@Body() dto: RepairJournalsDto, @Req() req: Request & { user: AuthenticatedUser }) {
+  async repairJournals(@Body() dto: RepairJournalsDto, @Req() req: AuthedRequest) {
     requireCompanyWide(req.user);
     return this.repairService.repair({ kinds: dto.kinds as GapKind[] | undefined, sourceIds: dto.sourceIds, limit: dto.limit, actorUserId: req.user.id });
   }
@@ -230,7 +583,6 @@ function utcMidnight(dateStr: string): Date {
 }
 
 function resolveReportRange(from: string | undefined, to: string | undefined, defaultDays: number) {
-  // journal entry dates are DATE values (the Cairo business date): compare them with UTC-midnight dates, not with instants
   const toStr = to ?? businessDateString();
   let fromStr = from;
   if (!fromStr) {
@@ -242,7 +594,22 @@ function resolveReportRange(from: string | undefined, to: string | undefined, de
 }
 
 function toPublicAccount(account: Account) {
-  return { id: account.id, code: account.code, name: account.name, accountType: account.accountType, isActive: account.isActive };
+  return {
+    id: account.id,
+    code: account.code,
+    name: account.name,
+    nameEn: account.nameEn,
+    accountType: account.accountType,
+    normalBalance: account.normalBalance,
+    isPostable: account.isPostable,
+    parentAccountId: account.parentAccountId,
+    companyId: account.companyId,
+    isActive: account.isActive,
+    description: account.description,
+    increasesWhen: account.increasesWhen,
+    decreasesWhen: account.decreasesWhen,
+    example: account.example,
+  };
 }
 
 function toPublicEntry(entry: JournalEntry) {
@@ -254,6 +621,7 @@ function toPublicEntry(entry: JournalEntry) {
     sourceType: entry.sourceType,
     sourceId: entry.sourceId,
     branchId: entry.branchId,
+    companyId: entry.companyId,
     status: entry.status,
     lines: entry.lines.map((l) => ({ accountId: l.accountId, debit: l.debit, credit: l.credit, description: l.description })),
     createdBy: entry.createdBy,
@@ -277,5 +645,12 @@ function toPublicFiscalYearClosing(closing: FiscalYearClosing) {
     closedBy: closing.closedBy,
     closedAt: closing.closedAt,
     journalEntryId: closing.journalEntryId,
+    companyId: closing.companyId,
   };
+}
+
+function parseYear(year: string | undefined): number {
+  const y = year ? Number(year) : Number(businessDateString().slice(0, 4));
+  if (!Number.isInteger(y) || y < 2000 || y > 2100) throw new BadRequestException("السنة غلط");
+  return y;
 }

@@ -5,12 +5,8 @@ import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../domain/por
 import { JournalEntry } from "../../domain/journal-entry.aggregate";
 import type { DriverSettlementCreatedEvent } from "../../../delivery/domain/events/driver-settlement-created.event";
 import { AccountingPostingService } from "../services/accounting-posting.service";
+import { POSTING_ROLE } from "../../domain/posting-role";
 
-// نفس فلسفة post-shift-variance-journal-entry.handler.ts بالحرف - أكواد حقيقية من دليل الحسابات
-// (1100 الكاش، 6950 فروق كاش، نفس الكود المستخدم لفروق شيفت الكاشير). فرق موجب (السائق سلّم أكتر من
-// المتوقع) بيزود الكاش ويقفل كمصروف سالب؛ فرق سالب (عجز) بيقلل الكاش ويترحّل كمصروف
-const CASH_ACCOUNT_CODE = "1100";
-const VARIANCE_ACCOUNT_CODE = "6950";
 
 @Injectable()
 export class PostDriverSettlementVarianceJournalEntryHandler {
@@ -25,14 +21,15 @@ export class PostDriverSettlementVarianceJournalEntryHandler {
   async handle(event: DriverSettlementCreatedEvent): Promise<void> {
     if (event.handoverVariance === 0) return;
 
-    const acc = await this.posting.requireAccounts([CASH_ACCOUNT_CODE, VARIANCE_ACCOUNT_CODE], "driver_settlement", event.settlementId);
+    const acc = await this.posting.requireAccounts([POSTING_ROLE.CASH, POSTING_ROLE.CASH_VARIANCE], { branchId: event.branchId }, "driver_settlement", event.settlementId);
     if (!acc) return;
-    const cashAccount = acc[CASH_ACCOUNT_CODE];
-    const varianceAccount = acc[VARIANCE_ACCOUNT_CODE];
+    const cashAccount = acc[POSTING_ROLE.CASH];
+    const varianceAccount = acc[POSTING_ROLE.CASH_VARIANCE];
 
     const amount = Math.round(Math.abs(event.handoverVariance) * 100) / 100;
     const surplus = event.handoverVariance > 0;
     const entry = JournalEntry.register({
+      companyId: acc.companyId,
       sourceType: "driver_settlement",
       sourceId: event.settlementId,
       branchId: event.branchId,

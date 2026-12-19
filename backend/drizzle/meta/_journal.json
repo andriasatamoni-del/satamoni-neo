@@ -183,6 +183,202 @@
       "when": 1795350256314,
       "tag": "0025_shift_shortage_resolution",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796083552662,
+      "tag": "0026_callcenter_delivery_areas",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796083561740,
+      "tag": "0027_callcenter_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796177018109,
+      "tag": "0028_inventory_opening_balances",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796177023198,
+      "tag": "0029_inventory_opening_balance_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796177044531,
+      "tag": "0030_order_cancellation_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796322917963,
+      "tag": "0031_kitchen_status_drop_accepted",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796330765245,
+      "tag": "0032_addon_rules_and_dine_in_setting",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796619512627,
+      "tag": "0033_multi_company",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796619513829,
+      "tag": "0034_multi_company_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796620151685,
+      "tag": "0035_account_guides",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796620211685,
+      "tag": "0036_drop_vodafone_cash",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796792019327,
+      "tag": "0037_fixed_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796939355715,
+      "tag": "0038_budget_vat",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796940374823,
+      "tag": "0039_month_end_ops",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796941884766,
+      "tag": "0040_receivables_tax_cost_centers",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796987746632,
+      "tag": "0041_cost_center_branch",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797282215576,
+      "tag": "0042_cashier_complete_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797364398715,
+      "tag": "0043_accountant_branches_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797393829533,
+      "tag": "0044_branch_treasury_cash",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797397309496,
+      "tag": "0045_cash_drawer_invoice_lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797468690581,
+      "tag": "0046_cashier_delivery_dispatch",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797581698161,
+      "tag": "0047_order_number_series",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797581724992,
+      "tag": "0048_default_payment_methods",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797582352469,
+      "tag": "0049_backfill_open_order_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797583010164,
+      "tag": "0050_order_edit_cancel_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797583187058,
+      "tag": "0051_order_edited_from",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797584020681,
+      "tag": "0052_takeaway_order_number_range",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797704931300,
+      "tag": "0053_cash_drawer_entry_drafts",
+      "breakpoints": true
     }
   ]
 }

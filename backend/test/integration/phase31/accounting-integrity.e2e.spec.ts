@@ -69,7 +69,7 @@ describe("Phase 3.1 - accounting integrity (COGS, payment adjustments, payroll)"
       const id = res.body.id as string;
 
       expect(await netFor(w, "1100", [["order_sale", id]])).toBe(3 * VARIANT_PRICE);
-      expect(await netFor(w, "4100", [["order_sale", id]])).toBe(-3 * VARIANT_PRICE);
+      expect(await netFor(w, "4.1.2", [["order_sale", id]])).toBe(-3 * VARIANT_PRICE);
       expect(await netFor(w, "5100", [["order_cogs", id]])).toBe(3 * COGS_PER_UNIT);
       expect(await netFor(w, "1400", [["order_cogs", id]])).toBe(-3 * COGS_PER_UNIT);
       expect(await stockOf(w, w.branchA)).toBe(stock - 3 * RECIPE_QTY);
@@ -85,7 +85,7 @@ describe("Phase 3.1 - accounting integrity (COGS, payment adjustments, payroll)"
       const cogsBefore = await accountBalance(w, "5100");
 
       await w.db.update(inventoryItems).set({ unit_cost: INGREDIENT_UNIT_COST + 4 }).where(eq(inventoryItems.id, w.ingredientId));
-      const cancelled = await request(w.http()).patch(`/orders/${id}/cancel`).set(auth(w.tokens.managerA));
+      const cancelled = await request(w.http()).patch(`/orders/${id}/cancel`).set(auth(w.tokens.managerA)).send({ reason: "العميل لغى الطلب" });
       expect(cancelled.status).toBe(200);
       await w.db.update(inventoryItems).set({ unit_cost: INGREDIENT_UNIT_COST }).where(eq(inventoryItems.id, w.ingredientId));
 
@@ -103,13 +103,13 @@ describe("Phase 3.1 - accounting integrity (COGS, payment adjustments, payroll)"
         const res = await request(w.http()).get("/accounting/reports/trial-balance").set(auth(w.tokens.accountant));
         expect(res.status).toBe(200);
         const row = (code: string) => res.body.rows.find((r: { code: string }) => r.code === code)?.balance ?? 0;
-        return { revenue: row("4100"), cash: row("1100"), cogs: row("5100"), inventory: row("1400"), balanced: res.body.totalDebit === res.body.totalCredit };
+        return { revenue: row("4.1.2"), cash: row("1100"), cogs: row("5100"), inventory: row("1400"), balanced: res.body.totalDebit === res.body.totalCredit };
       };
       const before = await tb();
       const created = await createOrder(w, w.tokens.cashierA, { quantity: 4 });
       const during = await tb();
       expect(during.revenue).toBe(before.revenue + 4 * VARIANT_PRICE);
-      expect((await request(w.http()).patch(`/orders/${created.body.id}/cancel`).set(auth(w.tokens.managerA))).status).toBe(200);
+      expect((await request(w.http()).patch(`/orders/${created.body.id}/cancel`).set(auth(w.tokens.managerA)).send({ reason: "العميل لغى الطلب" })).status).toBe(200);
       const after = await tb();
       expect(after).toEqual(before);
       expect(after.balanced).toBe(true);
@@ -197,7 +197,7 @@ describe("Phase 3.1 - accounting integrity (COGS, payment adjustments, payroll)"
       expect(row[0].previous_payment_method_id).toBe(w.cashMethodId);
       expect((await w.db.select({ payment_method_id: orders.payment_method_id }).from(orders).where(eq(orders.id, orderId)))[0].payment_method_id).toBe(w.visaMethodId);
 
-      const cancel = await request(w.http()).patch(`/orders/${orderId}/cancel`).set(auth(w.tokens.managerA));
+      const cancel = await request(w.http()).patch(`/orders/${orderId}/cancel`).set(auth(w.tokens.managerA)).send({ reason: "العميل لغى الطلب" });
       expect(cancel.status).toBe(200);
       expect(await reversalsOf(w, "payment_adjustment", adj.body.id)).toBe(1);
       expect(await netFor(w, "1100", [["order_sale", orderId], ["payment_adjustment", adj.body.id]])).toBe(0);

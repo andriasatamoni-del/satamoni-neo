@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "../shared/api/client";
 import { useOrderLiveUpdates } from "../shared/api/orderLiveUpdates";
@@ -12,6 +12,7 @@ import { Button } from "../shared/ui/Button";
 import { Field, Select } from "../shared/ui/Field";
 import { Badge } from "../shared/ui/Badge";
 import { EmptyState } from "../shared/ui/Table";
+import { playEditedOrderAlert } from "../shared/sound/chimes";
 
 interface Branch { id: string; name: string; }
 interface MenuItemVariant { id: string; label: string; price: number; }
@@ -24,18 +25,20 @@ interface KdsOrder {
   orderType: string;
   tableNumber: string | null;
   items: OrderLine[];
-  kitchenStatus: "NEW" | "ACCEPTED" | "PREPARING" | "READY";
+  kitchenStatus: "NEW" | "PREPARING" | "READY";
   kitchenAcceptedAt: string | null;
   kitchenReadyAt: string | null;
   createdAt: string;
   source?: string;
   customerNotes?: string | null;
+  orderNumber?: number | null;
+  editedFromOrderId?: string | null;
 }
 
-const KITCHEN_STATUSES = ["NEW", "ACCEPTED", "PREPARING", "READY"] as const;
-const COLUMN_LABELS: Record<string, string> = { NEW: "جديد", ACCEPTED: "مقبول", PREPARING: "بيتحضّر", READY: "جاهز" };
-const NEXT_ACTION_LABEL: Record<string, string> = { NEW: "قبول الطلب", ACCEPTED: "بدء التحضير", PREPARING: "جاهز" };
-const NEXT_STATUS: Record<string, string> = { NEW: "ACCEPTED", ACCEPTED: "PREPARING", PREPARING: "READY" };
+const KITCHEN_STATUSES = ["NEW", "PREPARING", "READY"] as const;
+const COLUMN_LABELS: Record<string, string> = { NEW: "جديد (مستني قبول)", PREPARING: "بيتحضّر", READY: "جاهز" };
+const NEXT_ACTION_LABEL: Record<string, string> = { NEW: "قبول وطباعة", PREPARING: "جاهز" };
+const NEXT_STATUS: Record<string, string> = { NEW: "PREPARING", PREPARING: "READY" };
 const ORDER_TYPE_LABELS: Record<string, string> = { dinein: "صالة", takeaway: "تيك أواي", delivery: "دليفري" };
 
 function waitTone(referenceIso: string, now: number): "green" | "orange" | "red" {
@@ -111,11 +114,19 @@ export function KdsPage() {
   };
 
   const orders = boardQuery.data ?? [];
+  const editAlert = useEditedOrdersAlert(boardQuery.data);
   const columns = KITCHEN_STATUSES.map((status) => ({ status, orders: orders.filter((o) => o.kitchenStatus === status) }));
 
   return (
     <div>
       <PageHeader title="شاشة المطبخ (KDS)" description="متابعة الطلبات لحظة بلحظة أثناء التحضير" />
+
+      {editAlert.numbers.length > 0 && (
+        <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg border-2 border-red-500 bg-red-50 px-3 py-2 text-base font-bold text-red-800">
+          <span>⚠️ اتعدّل أوردر {editAlert.numbers.join("، ")} — متحضّروش القديم، حضّروا المعدّل اللي بالأحمر</span>
+          <button type="button" className="shrink-0 text-red-600 hover:text-red-900" onClick={editAlert.dismiss}>تمام</button>
+        </div>
+      )}
 
       {canListBranches && (
         <Card className="mb-6">
@@ -135,7 +146,7 @@ export function KdsPage() {
       {!branchId ? (
         <Card><CardBody><EmptyState>اختر فرع الأول عشان تشوف طلباته</EmptyState></CardBody></Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {columns.map(({ status, orders: columnOrders }) => (
             <div key={status} className="rounded-xl bg-slate-100 p-3">
               <div className="mb-3 flex items-center justify-between px-1">
@@ -147,15 +158,22 @@ export function KdsPage() {
                   const referenceIso = order.kitchenAcceptedAt ?? order.createdAt;
                   const tone = waitTone(referenceIso, now);
                   return (
-                    <Card key={order.id} className="shadow-sm">
+                    <Card key={order.id} className={order.editedFromOrderId ? "border-2 border-red-500 bg-red-50 shadow-sm" : "shadow-sm"}>
                       <CardBody className="space-y-2">
+                        {order.editedFromOrderId && (
+                          <p className="rounded-md bg-red-600 px-2 py-1 text-xs font-bold text-white">
+                            ⚠️ أوردر معدّل — النسخة القديمة اتلغت، حضّر ده بس
+                          </p>
+                        )}
                         <div className="flex items-center justify-between">
                           <div className="flex flex-wrap gap-1">
+                            {order.orderNumber ? <span className={`text-base font-bold ${order.editedFromOrderId ? "text-red-700" : "text-slate-900"}`}>#{order.orderNumber}</span> : null}
                             <Badge tone="neutral">
                               {ORDER_TYPE_LABELS[order.orderType] ?? order.orderType}
                               {order.tableNumber ? ` - طاولة ${order.tableNumber}` : ""}
                             </Badge>
                             {order.source === "website" && <Badge tone="info">أونلاين</Badge>}
+                            {order.source === "callcenter" && <Badge tone="info">كول سنتر</Badge>}
                           </div>
                           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${TONE_CLASSES[tone]}`}>
                             {Math.max(0, Math.floor((now - new Date(referenceIso).getTime()) / 60000))} د
@@ -203,4 +221,24 @@ export function KdsPage() {
       )}
     </div>
   );
+}
+
+// أول تحميل للشاشة مش بيرن، بعد كده أي أوردر معدّل جديد بيرن ويظهر تنبيه أحمر
+function useEditedOrdersAlert(orders: KdsOrder[] | undefined) {
+  const seen = useRef<Set<string> | null>(null);
+  const [numbers, setNumbers] = useState<string[]>([]);
+  useEffect(() => {
+    if (!orders) return;
+    if (!seen.current) {
+      seen.current = new Set(orders.map((o) => o.id));
+      return;
+    }
+    const known = seen.current;
+    const edited = orders.filter((o) => !known.has(o.id) && o.editedFromOrderId);
+    orders.forEach((o) => known.add(o.id));
+    if (edited.length === 0) return;
+    setNumbers((current) => [...current, ...edited.map((o) => (o.orderNumber ? `#${o.orderNumber}` : ""))]);
+    playEditedOrderAlert();
+  }, [orders]);
+  return { numbers, dismiss: () => setNumbers([]) };
 }

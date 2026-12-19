@@ -108,7 +108,8 @@ describe("Reporting - GET /reports/food-cost (e2e ضد تطبيق حقيقي ك�
     orderIdToCancel = toCancel.body.id;
     await request(app.getHttpServer())
       .patch(`/orders/${orderIdToCancel}/cancel`)
-      .set("Authorization", `Bearer ${adminToken}`);
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ reason: "العميل لغى الطلب" });
   });
 
   afterAll(async () => {

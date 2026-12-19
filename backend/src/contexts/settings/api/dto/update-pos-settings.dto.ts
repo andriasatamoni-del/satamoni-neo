@@ -10,5 +10,6 @@ export class UpdatePosSettingsDto {
   @IsOptional() @IsBoolean() smsConfirmationsEnabled?: boolean;
   @IsOptional() @IsBoolean() smsRatingRequestsEnabled?: boolean;
   @IsOptional() @IsBoolean() onlineOrderingEnabled?: boolean;
+  @IsOptional() @IsBoolean() dineInEnabled?: boolean;
   @IsOptional() @IsNumber() @Min(0) @Max(10) loyaltyPointsPerEgp?: number;
 }

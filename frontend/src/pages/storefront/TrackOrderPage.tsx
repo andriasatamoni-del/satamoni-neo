@@ -5,7 +5,7 @@ import { StorefrontShell } from "./StorefrontShell";
 import type { TrackedOrder } from "./types";
 import { money, ORDER_TYPE_LABELS } from "./types";
 
-const KITCHEN_ORDER = ["NEW", "ACCEPTED", "PREPARING", "READY"];
+const KITCHEN_ORDER = ["NEW", "PREPARING", "READY"];
 
 export function trackingSteps(order: Pick<TrackedOrder, "orderType" | "status" | "kitchenStatus">) {
   const kitchen = KITCHEN_ORDER.indexOf(order.kitchenStatus);

@@ -7,7 +7,9 @@ import {
   BuildingIcon,
   CardIcon,
   CartIcon,
+  ChatBubbleIcon,
   ChartIcon,
+  ClockIcon,
   ClipboardIcon,
   CoinsIcon,
   FactoryIcon,
@@ -34,7 +36,11 @@ export interface StaffRoute {
   perm: readonly Permission[] | null;
   nav: NavEntry;
   hiddenFromNav?: boolean;
+  // يتشال من القائمة والرئيسية لو كل أدوار المستخدم من دول (الصلاحية نفسها بتفضل علشان شاشة الكاشير محتاجاها)
+  hiddenForRoles?: readonly string[];
 }
+
+const POS_ONLY = ["cashier"] as const;
 
 const P = PERMISSION;
 
@@ -42,22 +48,29 @@ export const STAFF_ROUTES = [
   { path: "/", perm: null, nav: { label: "الرئيسية", icon: HomeIcon, end: true } },
   { path: "/me", perm: [P.HR_SELF_VIEW, P.HR_SELF_LEAVE_MANAGE], nav: { label: "بياناتي", icon: UserCircleIcon } },
   { path: "/orders", perm: [P.ORDERS_VIEW, P.ORDERS_CREATE], nav: { label: "الطلبات (POS)", icon: CartIcon } },
-  { path: "/kds", perm: [P.KITCHEN_VIEW], nav: { label: "شاشة المطبخ", icon: FireIcon } },
+  {
+    path: "/order-tracking",
+    perm: [P.ORDERS_VIEW, P.ORDERS_CREATE],
+    nav: { label: "متابعة الطلبات", icon: ClockIcon },
+  },
+  { path: "/callcenter", perm: [P.ORDERS_CALLCENTER_CREATE], nav: { label: "الكول سنتر", icon: ChatBubbleIcon } },
+  { path: "/kds", perm: [P.KITCHEN_VIEW], hiddenForRoles: POS_ONLY, nav: { label: "شاشة المطبخ", icon: FireIcon } },
   {
     path: "/crm",
     perm: [P.CRM_FOLLOWUPS_VIEW, P.CRM_COMPLAINTS_VIEW],
     nav: { label: "متابعة العملاء والشكاوى", icon: UsersIcon },
   },
   { path: "/customers", perm: [P.CUSTOMERS_VIEW], nav: { label: "العملاء", icon: UserGroupIcon } },
-  { path: "/branches", perm: [P.BRANCHES_VIEW, P.BRANCHES_MANAGE], nav: { label: "الفروع", icon: BuildingIcon } },
+  { path: "/branches", perm: [P.BRANCHES_VIEW, P.BRANCHES_MANAGE, P.DELIVERY_AREAS_MANAGE], nav: { label: "الفروع", icon: BuildingIcon } },
   {
     path: "/inventory",
-    perm: [P.INVENTORY_ITEMS_VIEW, P.INVENTORY_ITEMS_MANAGE],
+    perm: [P.INVENTORY_ITEMS_VIEW, P.INVENTORY_ITEMS_MANAGE, P.INVENTORY_OPENING_BALANCE, P.INVENTORY_OPENING_BALANCE_REVERSE],
     nav: { label: "المخزون", icon: BoxIcon },
   },
   {
     path: "/catalog",
     perm: [P.CATALOG_ITEMS_VIEW, P.CATALOG_ITEMS_MANAGE],
+    hiddenForRoles: POS_ONLY,
     nav: { label: "قائمة الطعام", icon: BookIcon },
   },
   {
@@ -155,6 +168,7 @@ export const STAFF_ROUTES = [
   },
   {
     path: "/printing",
+    hiddenForRoles: POS_ONLY,
     perm: [
       P.PRINTERS_VIEW,
       P.PRINTERS_MANAGE,
@@ -175,6 +189,7 @@ export const STAFF_ROUTES = [
   {
     path: "/pos-settings",
     perm: [P.POS_SETTINGS_VIEW, P.POS_SETTINGS_MANAGE],
+    hiddenForRoles: POS_ONLY,
     nav: { label: "إعدادات النظام", icon: GearIcon },
   },
 ] as const satisfies readonly StaffRoute[];
@@ -185,11 +200,20 @@ export function canOpenRoute(user: { permissions: readonly Permission[] } | null
   return route.perm === null ? !!user : can(user, ...route.perm);
 }
 
-export function navItemsFor(user: { permissions: readonly Permission[] } | null | undefined): NavItem[] {
-  return STAFF_ROUTES.filter((r) => !("hiddenFromNav" in r && r.hiddenFromNav) && canOpenRoute(user, r)).map((r) => ({ to: r.path, ...r.nav }));
+type NavUser = { permissions: readonly Permission[]; roles?: readonly string[] } | null | undefined;
+
+function hiddenForUser(user: NavUser, route: Pick<StaffRoute, "hiddenForRoles">): boolean {
+  const hidden = route.hiddenForRoles;
+  const roles = user?.roles ?? [];
+  return !!hidden && roles.length > 0 && roles.every((role) => hidden.includes(role));
 }
 
-export function canOpenPath(user: { permissions: readonly Permission[] } | null | undefined, path: string): boolean {
-  const route = STAFF_ROUTES.find((r) => r.path === path.split(/[?#]/)[0]);
-  return route ? canOpenRoute(user, route) : true;
+export function navItemsFor(user: NavUser): NavItem[] {
+  return STAFF_ROUTES.filter((r: StaffRoute) => !r.hiddenFromNav && !hiddenForUser(user, r) && canOpenRoute(user, r)).map((r) => ({ to: r.path, ...r.nav }));
+}
+
+// للبلاطات في الرئيسية: نفس قواعد القائمة
+export function canOpenPath(user: NavUser, path: string): boolean {
+  const route: StaffRoute | undefined = STAFF_ROUTES.find((r) => r.path === path.split(/[?#]/)[0]);
+  return route ? !hiddenForUser(user, route) && canOpenRoute(user, route) : true;
 }

@@ -7,6 +7,8 @@ import {
 import { PayrollAdjustmentNotFoundError } from "../../domain/errors";
 import { TransactionService } from "../../../../shared/database/transaction-context";
 import { auditDetail } from "../../../../shared/audit/audit-context";
+import { EventBusService } from "../../../../shared/events/event-bus.service";
+import { PayrollAdjustmentCancelledEvent } from "../../domain/events/payroll-adjustment-cancelled.event";
 
 export interface CancelPayrollAdjustmentCommand {
   adjustmentId: string;
@@ -18,7 +20,8 @@ export interface CancelPayrollAdjustmentCommand {
 export class CancelPayrollAdjustmentHandler {
   constructor(
     @Inject(PAYROLL_ADJUSTMENT_REPOSITORY) private readonly adjustments: PayrollAdjustmentRepositoryPort,
-    private readonly tx: TransactionService
+    private readonly tx: TransactionService,
+    private readonly eventBus: EventBusService
   ) {}
 
   // BL-10: row lock + "linked to a payroll run" guard (a consumed adjustment can not be cancelled behind the run's back)
@@ -32,6 +35,7 @@ export class CancelPayrollAdjustmentHandler {
       adjustment.cancel({ reason: command.reason, cancelledBy: command.cancelledBy });
       await this.adjustments.save(adjustment);
       auditDetail({ after: { status: adjustment.status, reason: adjustment.cancellationReason } });
+      await this.eventBus.publish(new PayrollAdjustmentCancelledEvent(adjustment.id, command.cancelledBy ?? null, adjustment.cancellationReason));
       return adjustment;
     });
   }

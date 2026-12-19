@@ -88,7 +88,7 @@ describe("Phase 3.1 - concurrency (real HTTP, real PostgreSQL, strict accounting
     const orderId = created.body.id as string;
     expect(await stockOf(w, w.branchA)).toBe(stockBefore - 3 * RECIPE_QTY);
 
-    const responses = await fireConcurrently(N, () => request(w.http()).patch(`/orders/${orderId}/cancel`).set(auth(w.tokens.managerA)));
+    const responses = await fireConcurrently(N, () => request(w.http()).patch(`/orders/${orderId}/cancel`).set(auth(w.tokens.managerA)).send({ reason: "العميل لغى الطلب" }));
     const ok = responses.filter((r) => r.status === 200);
     expect(ok).toHaveLength(1);
     expect(responses.filter((r) => r.status !== 200).every((r) => r.status === 409 || r.status === 400)).toBe(true);

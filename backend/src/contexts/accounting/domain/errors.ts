@@ -104,11 +104,111 @@ export class RetainedEarningsAccountNotFoundError extends DomainError {
   }
 }
 
-// Phase 3.1 (BL-08): a financial operation was attempted while the chart of accounts lacks a required account. In strict
-// mode (default) the whole business command is rejected and rolled back - never "success with a silently skipped journal".
 export class AccountingNotConfiguredError extends DomainError {
   readonly httpStatus = 503;
   constructor(public readonly missingCodes: string[], public readonly flow: string) {
     super(`دليل الحسابات غير مكتمل - الحسابات الناقصة (${missingCodes.join(", ")}) مطلوبة لعملية (${flow}). لازم المحاسب يضيفها قبل ما العملية دي تتسجّل`);
+  }
+}
+
+export class InvalidPostingAccountError extends DomainError {
+  constructor(reason: string) {
+    super(`حساب الترحيل مش مناسب: ${reason}`);
+  }
+}
+
+export class CompanyMismatchError extends DomainError {
+  constructor() {
+    super("الفرع ده تابع لشركة تانية غير الشركة المختارة");
+  }
+}
+
+export class AccountNameRequiredError extends DomainError {
+  constructor() {
+    super("اسم الحساب مطلوب");
+  }
+}
+
+export class InvalidParentAccountError extends DomainError {
+  constructor(reason: string) {
+    super(reason);
+  }
+}
+
+export class FiscalYearNotClosedError extends ConflictDomainError {
+  constructor(year: number) {
+    super(`سنة ${year} مش مقفولة`);
+  }
+}
+
+export class FiscalYearReopenBlockedError extends ConflictDomainError {
+  constructor(year: number, laterYear: number) {
+    super(`مينفعش تفتح سنة ${year} وسنة ${laterYear} بعدها مقفولة - افتح ${laterYear} الأول`);
+  }
+}
+
+// قيود ليها سجل مرتبط بيها (إقفال سنة، إهلاك، شراء/استبعاد أصل) - عكسها من زرار العكس العادي هيسيب السجل غلط
+const PROTECTED_SOURCE_HINT: Record<string, string> = {
+  vat_sale: "قيد الضريبة مايتعكسش من هنا - ألغي المستند من شاشة ضريبة القيمة المضافة",
+  vat_purchase: "قيد الضريبة مايتعكسش من هنا - ألغي المستند من شاشة ضريبة القيمة المضافة",
+  vat_payment: "قيد سداد الضريبة مايتعكسش من هنا - ألغيه من شاشة ضريبة القيمة المضافة",
+  recurring_entry: "القيد المتكرر مايتعكسش من هنا - ألغيه من شاشة القيود المتكررة",
+  custody_issue: "قيد العهدة مايتعكسش من هنا - ألغي الحركة من شاشة العُهد",
+  custody_settle: "قيد العهدة مايتعكسش من هنا - ألغي الحركة من شاشة العُهد",
+  custody_return: "قيد العهدة مايتعكسش من هنا - ألغي الحركة من شاشة العُهد",
+  bank_statement: "القيد ده اتعمل من كشف البنك - امسحه من شاشة تسوية البنك",
+  prepaid_payment: "قيد دفع المصروف المقدم مايتعكسش من هنا - امسح الجدول من شاشة المصروفات المقدمة والمستحقة",
+  amortization: "قيد توزيع المصروف مايتعكسش من هنا - ألغيه من شاشة المصروفات المقدمة والمستحقة",
+  accrual_settlement: "قيد سداد المصروف المستحق مايتعكسش من هنا - ألغيه من شاشة المصروفات المقدمة والمستحقة",
+  withholding_supplier: "قيد ضريبة الخصم مايتعكسش من هنا - ألغي المستند من شاشة ضرائب الخصم والتحصيل",
+  withholding_customer: "قيد ضريبة الخصم مايتعكسش من هنا - ألغي المستند من شاشة ضرائب الخصم والتحصيل",
+  withholding_payment: "قيد توريد ضريبة الخصم مايتعكسش من هنا - ألغيه من شاشة ضرائب الخصم والتحصيل",
+  credit_invoice: "قيد فاتورة الآجل مايتعكسش من هنا - ألغي الفاتورة من شاشة عملاء الآجل",
+  credit_receipt: "قيد تحصيل الآجل مايتعكسش من هنا - ألغي التحصيل من شاشة عملاء الآجل",
+  credit_note: "قيد الإشعار الدائن مايتعكسش من هنا - ألغيه من شاشة عملاء الآجل",
+  year_end_closing: "قيد إقفال السنة مايتعكسش من هنا - استخدم «إعادة فتح السنة» من شاشة إقفال السنة",
+  depreciation: "قيد الإهلاك مايتعكسش من هنا - استخدم «إلغاء إهلاك الشهر» من شاشة الأصول الثابتة",
+  fixed_asset_acquisition: "قيد شراء الأصل مايتعكسش من هنا - امسح الأصل من شاشة الأصول الثابتة",
+  fixed_asset_disposal: "قيد استبعاد الأصل مايتعكسش من هنا",
+};
+
+export function isProtectedSourceType(sourceType: string): boolean {
+  return sourceType in PROTECTED_SOURCE_HINT;
+}
+
+export class ProtectedEntryReverseError extends ConflictDomainError {
+  constructor(sourceType: string) {
+    super(PROTECTED_SOURCE_HINT[sourceType] ?? "القيد ده مايتعكسش من هنا");
+  }
+}
+
+export class FixedAssetNotFoundError extends DomainError {
+  constructor() {
+    super("الأصل مش موجود");
+  }
+}
+
+export class FixedAssetError extends DomainError {
+  constructor(reason: string) {
+    super(reason);
+  }
+}
+
+export class FixedAssetConflictError extends ConflictDomainError {
+  constructor(reason: string) {
+    super(reason);
+  }
+}
+
+/** خطأ إدخال عام في شاشات المحاسبة (الموازنة، الضريبة) */
+export class AccountingInputError extends DomainError {
+  constructor(reason: string) {
+    super(reason);
+  }
+}
+
+export class AccountingConflictError extends ConflictDomainError {
+  constructor(reason: string) {
+    super(reason);
   }
 }

@@ -8,4 +8,6 @@ export class RegisterTreasuryDto {
   @IsOptional()
   @IsUUID()
   branchId?: string;
+
+  @IsOptional() @IsUUID() companyId?: string;
 }

@@ -1,8 +1,7 @@
-// Drizzle table definitions for the hr-payroll tables.
-// Column keys keep the database's snake_case names, so query rows have the same shape the API has always returned.
-// Triggers and functions are not modelled here; they live in the SQL migrations under backend/drizzle/.
 import { pgTable, text, timestamp, unique, check, uuid, integer, numeric, foreignKey, uniqueIndex, index, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { companies } from "../../../companies/infrastructure/persistence/companies.tables";
+import { SATAMONI_COMPANY_ID } from "../../../companies/domain/company";
 import { localDate } from "../../../../shared/database/columns";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
 import { users } from "../../../identity-access/infrastructure/persistence/identity-access.tables";
@@ -179,7 +178,13 @@ export const employees = pgTable("employees", {
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
   department_id: uuid(),
   position_id: uuid(),
+  company_id: uuid().default(SATAMONI_COMPANY_ID).notNull(),
 }, (table) => [
+  foreignKey({
+      columns: [table.company_id],
+      foreignColumns: [companies.id],
+      name: "employees_company_id_fkey"
+    }),
   foreignKey({
       columns: [table.department_id],
       foreignColumns: [departments.id],

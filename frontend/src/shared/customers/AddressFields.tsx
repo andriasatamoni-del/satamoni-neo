@@ -24,13 +24,35 @@ export function addressBody(a: AddressForm) {
   };
 }
 
-export function AddressFields({ value, onChange, showLabel = false }: { value: AddressForm; onChange: (a: AddressForm) => void; showLabel?: boolean }) {
+export function AddressFields({
+  value,
+  onChange,
+  showLabel = false,
+  areaOptions = [],
+}: {
+  value: AddressForm;
+  onChange: (a: AddressForm) => void;
+  showLabel?: boolean;
+  areaOptions?: readonly string[];
+}) {
   const set = (key: keyof AddressForm) => (e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...value, [key]: e.target.value });
   return (
     <div className="grid grid-cols-2 gap-3">
       <div className="col-span-2">
         <Field label="المنطقة">
-          <Input required value={value.area} onChange={set("area")} placeholder="مثلًا: المعادي، مدينة نصر" name="area" />
+          <Input
+            required
+            value={value.area}
+            onChange={set("area")}
+            placeholder="مثلًا: سموحة، سيدي بشر"
+            name="area"
+            list={areaOptions.length > 0 ? "address-area-options" : undefined}
+          />
+          {areaOptions.length > 0 && (
+            <datalist id="address-area-options">
+              {areaOptions.map((area) => <option key={area} value={area} />)}
+            </datalist>
+          )}
         </Field>
       </div>
       <div className="col-span-2">

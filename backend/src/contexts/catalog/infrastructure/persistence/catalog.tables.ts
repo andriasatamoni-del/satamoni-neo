@@ -104,6 +104,9 @@ export const menuItems = pgTable("menu_items", {
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
   station_id: uuid(),
   kind: menuItemKind().default("item").notNull(),
+  // للإضافات بس: تظهر مع أصناف الأقسام دي (فاضية = كل الأقسام) ومع الحجم ده (null = كل الأحجام)
+  addon_category_ids: uuid().array().default(sql`'{}'::uuid[]`).notNull(),
+  addon_size_label: text(),
 }, (table) => [
   index("menu_items_active_kind_idx").using("btree", table.kind.asc().nullsLast()).where(sql`is_active`),
   check("menu_items_addon_has_no_category_or_station", sql`kind = 'item'::menu_item_kind OR (category_id IS NULL AND station_id IS NULL)`),

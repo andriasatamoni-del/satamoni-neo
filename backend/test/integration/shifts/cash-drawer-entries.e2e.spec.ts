@@ -9,6 +9,7 @@ import { accounts, journalEntries, journalEntryLines } from "../../../src/contex
 import { branches } from "../../../src/contexts/branches/infrastructure/persistence/branches.tables";
 import { users } from "../../../src/contexts/identity-access/infrastructure/persistence/identity-access.tables";
 import { cashDrawerEntries, cashierShifts } from "../../../src/contexts/shifts/infrastructure/persistence/shifts.tables";
+import { branchStockBalances, inventoryItems, stockMovements } from "../../../src/contexts/inventory/infrastructure/persistence/inventory.tables";
 import { truncate } from "../helpers/db";
 import type { Database } from "../../../src/shared/database/database.token";
 
@@ -18,6 +19,7 @@ import type { Database } from "../../../src/shared/database/database.token";
 describe("Shifts: مصروفات ومشتريات درج الكاشير", () => {
   let app: INestApplication;
   let adminToken: string;
+  let cashierToken: string;
   let branchId: string;
   let cashAccountId: string;
   let expenseAccountId: string;
@@ -53,6 +55,12 @@ describe("Shifts: مصروفات ومشتريات درج الكاشير", () => 
     await branchRepo.save(branch);
     branchId = branch.id;
 
+    const cashier = User.register({
+      name: "كاشير-درج-جست", email: "cashier-cash-drawer-e2e@jest.test", passwordHash: await hasher.hash("12345678"), roles: ["cashier"], branchId,
+    });
+    await userRepo.save(cashier);
+    cashierToken = (await request(app.getHttpServer()).post("/auth/login").send({ email: "cashier-cash-drawer-e2e@jest.test", password: "12345678" })).body.token;
+
     const accountRepo = new AccountRepository(app.get<Database>(DATABASE));
     const cash = Account.register({ code: "1100", name: "الكاش", accountType: "ASSET", isSystemAccount: true });
     const expense = Account.register({ code: "6900", name: "مصروفات تشغيلية", accountType: "EXPENSE", isSystemAccount: true });
@@ -68,15 +76,27 @@ describe("Shifts: مصروفات ومشتريات درج الكاشير", () => 
   afterAll(async () => {
     const db = app.get<Database>(DATABASE);
     await truncate(db, journalEntryLines, journalEntries);
+    await db.delete(stockMovements).where(eq(stockMovements.branch_id, branchId));
+    await db.delete(branchStockBalances).where(eq(branchStockBalances.branch_id, branchId));
+    await db.delete(inventoryItems).where(eq(inventoryItems.name, "طماطم-درج-جست"));
     await db.delete(accounts).where(inArray(accounts.id, [cashAccountId, expenseAccountId, inventoryAccountId]));
     await db.delete(cashDrawerEntries).where(eq(cashDrawerEntries.branch_id, branchId));
     await db.delete(cashierShifts).where(eq(cashierShifts.branch_id, branchId));
     await db.delete(branches).where(eq(branches.id, branchId));
-    await db.delete(users).where(eq(users.email, "admin-cash-drawer-e2e@jest.test"));
+    await db.delete(users).where(inArray(users.email, ["admin-cash-drawer-e2e@jest.test", "cashier-cash-drawer-e2e@jest.test"]));
     await app.close();
   });
 
-  test("المصروفات والمشتريات بتتخصم من الكاش المتوقع وبتترحّل محاسبيًا", async () => {
+  const approve = (shiftId: string, entryId: string, token = adminToken) =>
+    request(app.getHttpServer()).post(`/shifts/${shiftId}/cash-drawer-entries/${entryId}/approve`).set("Authorization", `Bearer ${token}`);
+  const journalFor = async (sourceId: string) => {
+    const res = await request(app.getHttpServer())
+      .get(`/accounting/journal-entries?sourceType=cash_drawer_entry`)
+      .set("Authorization", `Bearer ${adminToken}`);
+    return res.body.find((e: { sourceId: string }) => e.sourceId === sourceId);
+  };
+
+  test("المصروفات والمشتريات (مسودة) بتتخصم من الكاش المتوقع، وبتترحّل محاسبيًا بعد اعتماد المحاسب", async () => {
     const openRes = await request(app.getHttpServer())
       .post("/shifts/open")
       .set("Authorization", `Bearer ${adminToken}`)
@@ -90,6 +110,7 @@ describe("Shifts: مصروفات ومشتريات درج الكاشير", () => 
       .send({ entryType: "EXPENSE", amount: 50, label: "فاتورة كهرباء" });
     expect(expenseRes.status).toBe(201);
     expect(expenseRes.body.entryType).toBe("EXPENSE");
+    expect(expenseRes.body.status).toBe("draft");
 
     const purchaseRes = await request(app.getHttpServer())
       .post(`/shifts/${shiftId}/cash-drawer-entries`)
@@ -121,6 +142,15 @@ describe("Shifts: مصروفات ومشتريات درج الكاشير", () => 
     expect(closeRes.body.cashVariance).toBe(0);
     expect(closeRes.body.cashExpensesTotal).toBe(50);
     expect(closeRes.body.cashPurchasesTotal).toBe(120);
+
+    // لسه مسودات: مفيش قيد لحد ما المحاسب يعتمد (والاعتماد ينفع بعد قفل الشيفت)
+    expect(await journalFor(expenseRes.body.id)).toBeUndefined();
+    expect(await journalFor(purchaseRes.body.id)).toBeUndefined();
+    const approvedExpense = await approve(shiftId, expenseRes.body.id);
+    expect(approvedExpense.status).toBe(201);
+    expect(approvedExpense.body.status).toBe("approved");
+    expect((await approve(shiftId, purchaseRes.body.id)).status).toBe(201);
+    expect((await approve(shiftId, purchaseRes.body.id)).status).toBe(409);
 
     const journalRes = await request(app.getHttpServer())
       .get(`/accounting/journal-entries?sourceType=cash_drawer_entry`)
@@ -159,5 +189,99 @@ describe("Shifts: مصروفات ومشتريات درج الكاشير", () => 
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ entryType: "EXPENSE", amount: 10, label: "أي حاجة" });
     expect(res.status).toBe(409);
+  });
+
+  test("مشترى كفاتورة ببنود: الإجمالي من البنود، والصنف المخزني بيدخل المخزن", async () => {
+    const { InventoryItemRepository } = await import("../../../src/contexts/inventory/infrastructure/persistence/inventory-item.repository");
+    const { InventoryItem } = await import("../../../src/contexts/inventory/domain/inventory-item.aggregate");
+    const db = app.get<Database>(DATABASE);
+    const tomato = InventoryItem.register({ name: "طماطم-درج-جست", unit: "كجم", unitCost: 15, itemType: "raw" });
+    await new InventoryItemRepository(db).save(tomato);
+
+    const itemsRes = await request(app.getHttpServer()).get("/shifts/purchasable-items").set("Authorization", `Bearer ${adminToken}`);
+    expect(itemsRes.status).toBe(200);
+    expect(itemsRes.body).toEqual(expect.arrayContaining([expect.objectContaining({ id: tomato.id, unit: "كجم" })]));
+
+    const openRes = await request(app.getHttpServer()).post("/shifts/open").set("Authorization", `Bearer ${adminToken}`).send({ branchId, openingCash: 500 });
+    const shiftId = openRes.body.id;
+
+    const res = await request(app.getHttpServer())
+      .post(`/shifts/${shiftId}/cash-drawer-entries`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        entryType: "PURCHASE",
+        vendorName: "سوق العبور",
+        invoiceNumber: "A-17",
+        items: [
+          { description: "طماطم", inventoryItemId: tomato.id, quantity: 2.5, unitPrice: 20 },
+          { description: "أكياس", unit: "كيس", quantity: 3, unitPrice: 5 },
+        ],
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.amount).toBe(65);
+    expect(res.body.label).toBe("طماطم، أكياس");
+    expect(res.body.vendorName).toBe("سوق العبور");
+    expect(res.body.lines).toEqual([
+      expect.objectContaining({ description: "طماطم", inventoryItemId: tomato.id, unit: "كجم", quantity: 2.5, unitPrice: 20, lineTotal: 50 }),
+      expect.objectContaining({ description: "أكياس", inventoryItemId: null, unit: "كيس", quantity: 3, unitPrice: 5, lineTotal: 15 }),
+    ]);
+
+    // المخزن مايتحركش غير بعد اعتماد المحاسب
+    expect(await db.select().from(stockMovements).where(eq(stockMovements.reference_id, res.body.id))).toHaveLength(0);
+    expect((await approve(shiftId, res.body.id)).status).toBe(201);
+    const movements = await db.select().from(stockMovements).where(eq(stockMovements.reference_id, res.body.id));
+    expect(movements).toHaveLength(1);
+    expect(Number(movements[0].quantity_delta)).toBe(2.5);
+
+    const previewRes = await request(app.getHttpServer()).get(`/shifts/${shiftId}/preview`).set("Authorization", `Bearer ${adminToken}`);
+    expect(previewRes.body.cashPurchasesTotal).toBe(65);
+
+    const bad = await request(app.getHttpServer())
+      .post(`/shifts/${shiftId}/cash-drawer-entries`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ entryType: "EXPENSE", items: [{ description: "", quantity: 1, unitPrice: 5 }] });
+    expect(bad.status).toBe(400);
+
+    await request(app.getHttpServer()).post(`/shifts/${shiftId}/close`).set("Authorization", `Bearer ${adminToken}`).send({ actualCash: 435 });
+  });
+
+  test("الكاشير يعدّل ويمسح المسودة طول ما الشيفت مفتوح، ومايقدرش يعتمد؛ بعد الاعتماد أو التقفيل ممنوع التعديل", async () => {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${cashierToken}` };
+    const openRes = await request(server).post("/shifts/open").set(auth).send({ openingCash: 300 });
+    expect(openRes.status).toBe(201);
+    const shiftId = openRes.body.id;
+
+    const draft = await request(server).post(`/shifts/${shiftId}/cash-drawer-entries`).set(auth).send({ entryType: "EXPENSE", amount: 40, label: "مواصلات" });
+    expect(draft.status).toBe(201);
+    const edited = await request(server)
+      .patch(`/shifts/${shiftId}/cash-drawer-entries/${draft.body.id}`)
+      .set(auth)
+      .send({ entryType: "PURCHASE", amount: 70, label: "عيش" });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toEqual(expect.objectContaining({ entryType: "PURCHASE", amount: 70, label: "عيش", status: "draft" }));
+
+    const toDelete = await request(server).post(`/shifts/${shiftId}/cash-drawer-entries`).set(auth).send({ entryType: "EXPENSE", amount: 15, label: "غلط" });
+    expect((await request(server).delete(`/shifts/${shiftId}/cash-drawer-entries/${toDelete.body.id}`).set(auth)).status).toBe(204);
+
+    const preview = await request(server).get(`/shifts/${shiftId}/preview`).set(auth);
+    expect(preview.body.expectedCash).toBe(230);
+
+    // الكاشير مايعتمدش
+    expect((await approve(shiftId, draft.body.id, cashierToken)).status).toBe(403);
+    expect(await journalFor(draft.body.id)).toBeUndefined();
+
+    const another = await request(server).post(`/shifts/${shiftId}/cash-drawer-entries`).set(auth).send({ entryType: "EXPENSE", amount: 10, label: "شاي" });
+    expect((await approve(shiftId, another.body.id)).status).toBe(201);
+    // بعد الاعتماد: لا تعديل ولا مسح
+    expect((await request(server).patch(`/shifts/${shiftId}/cash-drawer-entries/${another.body.id}`).set(auth).send({ entryType: "EXPENSE", amount: 99, label: "x" })).status).toBe(409);
+    expect((await request(server).delete(`/shifts/${shiftId}/cash-drawer-entries/${another.body.id}`).set(auth)).status).toBe(409);
+
+    expect((await request(server).post(`/shifts/${shiftId}/close`).set(auth).send({ actualCash: 220 })).status).toBe(201);
+    // بعد قفل الشيفت: المسودة متتعدّلش من الكاشير، بس المحاسب لسه يقدر يعتمدها
+    expect((await request(server).patch(`/shifts/${shiftId}/cash-drawer-entries/${draft.body.id}`).set(auth).send({ entryType: "EXPENSE", amount: 5, label: "x" })).status).toBe(409);
+    expect((await request(server).delete(`/shifts/${shiftId}/cash-drawer-entries/${draft.body.id}`).set(auth)).status).toBe(409);
+    expect((await approve(shiftId, draft.body.id)).status).toBe(201);
+    expect(Number((await journalFor(draft.body.id))?.lines.find((l: { accountId: string }) => l.accountId === cashAccountId)?.credit)).toBe(70);
   });
 });

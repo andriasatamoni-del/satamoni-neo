@@ -55,8 +55,8 @@ describe("buildOrderPayload customer fields", () => {
     expect(payload).not.toHaveProperty("addressDetails");
   });
 
-  it("drops the address id on takeaway and all customer fields on dine-in", () => {
-    expect(buildOrderPayload("b1", draft({ customer: CUSTOMER, customerAddressId: "a1" }), [])).toMatchObject({ customerAddressId: undefined });
+  it("drops all customer fields on takeaway and dine-in", () => {
+    expect(buildOrderPayload("b1", draft({ customer: CUSTOMER, customerAddressId: "a1" }), [])).not.toHaveProperty("customerId");
     const dineIn = buildOrderPayload("b1", draft({ orderType: "dinein", customer: CUSTOMER }), []);
     expect(dineIn).not.toHaveProperty("customerId");
   });

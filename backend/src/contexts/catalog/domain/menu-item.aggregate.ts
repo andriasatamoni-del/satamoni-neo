@@ -33,6 +33,8 @@ export interface MenuItemProps {
   legacyMenuItemId: number | null;
   createdAt: Date;
   stationId: string | null;
+  addonCategoryIds: string[];
+  addonSizeLabel: string | null;
 }
 
 export class MenuItem {
@@ -69,6 +71,8 @@ export class MenuItem {
       legacyMenuItemId: input.legacyMenuItemId ?? null,
       createdAt: new Date(),
       stationId: null,
+      addonCategoryIds: [],
+      addonSizeLabel: null,
     });
   }
 
@@ -116,8 +120,12 @@ export class MenuItem {
     description?: string | null;
     imageUrl?: string | null;
     isBest?: boolean;
+    addonCategoryIds?: string[];
+    addonSizeLabel?: string | null;
   }): void {
     if (this.isAddon && (input.categoryId ?? null) !== null) throw new AddonPlacementNotAllowedError();
+    if (this.isAddon && input.addonCategoryIds !== undefined) this.props.addonCategoryIds = [...new Set(input.addonCategoryIds)];
+    if (this.isAddon && input.addonSizeLabel !== undefined) this.props.addonSizeLabel = input.addonSizeLabel?.trim() || null;
     if (input.categoryId !== undefined) this.props.categoryId = input.categoryId;
     if (input.description !== undefined) this.props.description = input.description;
     if (input.imageUrl !== undefined) this.props.imageUrl = input.imageUrl;
@@ -166,4 +174,6 @@ export class MenuItem {
   get legacyMenuItemId(): number | null { return this.props.legacyMenuItemId; }
   get createdAt(): Date { return this.props.createdAt; }
   get stationId(): string | null { return this.props.stationId; }
+  get addonCategoryIds(): readonly string[] { return this.props.addonCategoryIds; }
+  get addonSizeLabel(): string | null { return this.props.addonSizeLabel; }
 }

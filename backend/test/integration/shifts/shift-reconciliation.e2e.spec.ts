@@ -3,7 +3,7 @@ import { INestApplication, ValidationPipe } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { AppModule } from "../../../src/app.module";
 import { DATABASE } from "../../../src/shared/database/database.module";
 import type { Database } from "../../../src/shared/database/database.token";
@@ -12,10 +12,14 @@ import { users } from "../../../src/contexts/identity-access/infrastructure/pers
 import { cashierShifts } from "../../../src/contexts/shifts/infrastructure/persistence/shifts.tables";
 import { orders } from "../../../src/contexts/orders/infrastructure/persistence/orders.tables";
 import { paymentMethods, payments } from "../../../src/contexts/payment-control/infrastructure/persistence/payment-control.tables";
-import { employees, payrollAdjustments } from "../../../src/contexts/hr-payroll/infrastructure/persistence/hr-payroll.tables";
+import { employees, payrollAdjustments, payrollRunEmployees, payrollRuns } from "../../../src/contexts/hr-payroll/infrastructure/persistence/hr-payroll.tables";
+import { accounts, companyPostingAccounts, journalEntries, journalEntryLines } from "../../../src/contexts/accounting/infrastructure/persistence/accounting.tables";
 import { purchases } from "../../../src/contexts/purchases/infrastructure/persistence/purchases.tables";
+import { createSecondUser } from "../helpers/second-user";
+import { truncate } from "../helpers/db";
 
 const ADMIN_EMAIL = "admin-shift-reconciliation-e2e@jest.test";
+const ACCOUNTANT_EMAIL = "accountant-recon-jest@satamoni.test";
 const CASHIER_NAME = "كاشير-تقفيل-جست";
 
 describe("Shifts: accountant reconciliation of a closed shift", () => {
@@ -27,6 +31,9 @@ describe("Shifts: accountant reconciliation of a closed shift", () => {
   let cashMethodId: string;
   let visaMethodId: string;
   const orderIds: string[] = [];
+  let accountantToken = "";
+  const insertedMappingIds: string[] = [];
+  const roleCode: Record<string, string> = {};
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -62,13 +69,40 @@ describe("Shifts: accountant reconciliation of a closed shift", () => {
       .returning({ id: paymentMethods.id });
     cashMethodId = cash.id;
     visaMethodId = visa.id;
+
+    // دليل الحسابات الافتراضي من الـ migrations مش رابط فروق الكاش والرواتب؛ نربطها لو ناقصة
+    const [{ companyId }] = await db.select({ companyId: branches.company_id }).from(branches).where(eq(branches.id, branchId));
+    const wanted: Record<string, string> = { cash_variance: "6.9.1", salaries_expense: "6.1.1", salaries_payable: "2.1.3", employee_advances: "1.1.7.1" };
+    for (const [role, code] of Object.entries(wanted)) {
+      const [existing] = await db
+        .select({ code: accounts.code })
+        .from(companyPostingAccounts)
+        .innerJoin(accounts, eq(accounts.id, companyPostingAccounts.account_id))
+        .where(and(eq(companyPostingAccounts.company_id, companyId), eq(companyPostingAccounts.role, role), isNull(companyPostingAccounts.branch_id)));
+      if (existing) {
+        roleCode[role] = existing.code;
+        continue;
+      }
+      const [account] = await db.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.company_id, companyId), eq(accounts.code, code)));
+      const [row] = await db.insert(companyPostingAccounts).values({ company_id: companyId, role, account_id: account.id }).returning({ id: companyPostingAccounts.id });
+      insertedMappingIds.push(row.id);
+      roleCode[role] = code;
+    }
   });
 
   afterAll(async () => {
+    // القيود المرحّلة محمية من الحذف سطر بسطر؛ زي باقي الاختبارات نفرّغ جداول القيود
+    await truncate(db, journalEntryLines, journalEntries);
+    if (insertedMappingIds.length) await db.delete(companyPostingAccounts).where(inArray(companyPostingAccounts.id, insertedMappingIds));
     const employeeRows = await db.select({ id: employees.id }).from(employees).where(eq(employees.user_id, adminId));
     await db.update(cashierShifts).set({ shortage_adjustment_id: null, shortage_purchase_id: null }).where(eq(cashierShifts.branch_id, branchId));
     await db.delete(purchases).where(eq(purchases.branch_id, branchId));
     if (employeeRows.length) {
+      const runRows = await db.select({ id: payrollRunEmployees.payroll_run_id }).from(payrollRunEmployees).where(inArray(payrollRunEmployees.employee_id, employeeRows.map((row) => row.id)));
+      await db.update(payrollAdjustments).set({ payroll_run_id: null }).where(inArray(payrollAdjustments.employee_id, employeeRows.map((row) => row.id)));
+      if (runRows.length) {
+        await truncate(db, payrollRunEmployees, payrollRuns);
+      }
       await db.delete(payrollAdjustments).where(inArray(payrollAdjustments.employee_id, employeeRows.map((row) => row.id)));
       await db.delete(employees).where(eq(employees.user_id, adminId));
     }
@@ -79,7 +113,7 @@ describe("Shifts: accountant reconciliation of a closed shift", () => {
     await db.delete(paymentMethods).where(inArray(paymentMethods.id, [cashMethodId, visaMethodId]));
     await db.delete(cashierShifts).where(eq(cashierShifts.branch_id, branchId));
     await db.delete(branches).where(eq(branches.id, branchId));
-    await db.delete(users).where(eq(users.email, ADMIN_EMAIL));
+    await db.delete(users).where(inArray(users.email, [ADMIN_EMAIL, ACCOUNTANT_EMAIL]));
     await app.close();
   });
 
@@ -89,6 +123,49 @@ describe("Shifts: accountant reconciliation of a closed shift", () => {
     await db.insert(payments).values({ order_id: orderId, branch_id: branchId, payment_method_id: methodId, method_kind: methodKind, amount: total });
     orderIds.push(orderId);
   }
+
+  test("an accountant can list branches to pick one and see its closed shifts", async () => {
+    const accountant = await createSecondUser(app, ACCOUNTANT_EMAIL, "accountant");
+    accountantToken = accountant.token;
+    const auth = { Authorization: `Bearer ${accountant.token}` };
+    const list = await request(app.getHttpServer()).get("/branches").set(auth);
+    expect(list.status).toBe(200);
+    expect(list.body.map((b: { id: string }) => b.id)).toContain(branchId);
+    const shifts = await request(app.getHttpServer()).get("/shifts").query({ branchId, status: "CLOSED" }).set(auth);
+    expect(shifts.status).toBe(200);
+  });
+
+  test("counts an order with no payment method as drawer cash, like the sale entry does (talabat stays out)", async () => {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const opened = await request(server).post("/shifts/open").set(auth).send({ branchId, openingCash: 500 });
+    expect(opened.status).toBe(201);
+    const shiftId = opened.body.id as string;
+
+    const unpaidPos = randomUUID();
+    const unpaidTalabat = randomUUID();
+    await db.insert(orders).values([
+      { id: unpaidPos, branch_id: branchId, order_type: "takeaway", total: 280, subtotal: 280, status: "preparing", created_by: adminId },
+      { id: unpaidTalabat, branch_id: branchId, order_type: "delivery", source: "talabat", total: 90, subtotal: 90, status: "completed", created_by: adminId },
+    ]);
+    orderIds.push(unpaidPos, unpaidTalabat);
+    await placePaidOrder(120, visaMethodId, "card_or_wallet");
+
+    const preview = await request(server).get(`/shifts/${shiftId}/preview`).set(auth);
+    expect(preview.status).toBe(200);
+    expect(preview.body.cashSales).toBe(280);
+    expect(preview.body.cardSales).toBe(120);
+    expect(preview.body.otherSales).toBe(90);
+    expect(preview.body.expectedCash).toBe(780);
+
+    const closed = await request(server).post(`/shifts/${shiftId}/close`).set(auth).send({ actualCash: 780 });
+    expect(closed.status).toBe(201);
+    expect(closed.body.cashVariance).toBe(0);
+
+    await db.delete(payments).where(inArray(payments.order_id, orderIds));
+    await db.delete(orders).where(inArray(orders.id, orderIds));
+    orderIds.length = 0;
+  });
 
   test("lists every order with its payment, totals each method and charges the shortage to the cashier", async () => {
     const server = app.getHttpServer();
@@ -210,5 +287,74 @@ describe("Shifts: accountant reconciliation of a closed shift", () => {
 
     const adjustmentsAfter = await db.select({ id: payrollAdjustments.id }).from(payrollAdjustments);
     expect(adjustmentsAfter).toHaveLength(adjustmentsBefore.length);
+  });
+
+  async function entryLines(sourceType: string, sourceId: string) {
+    return db
+      .select({ status: journalEntries.status, code: accounts.code, debit: journalEntryLines.debit, credit: journalEntryLines.credit })
+      .from(journalEntries)
+      .innerJoin(journalEntryLines, eq(journalEntryLines.journal_entry_id, journalEntries.id))
+      .innerJoin(accounts, eq(accounts.id, journalEntryLines.account_id))
+      .where(and(eq(journalEntries.source_type, sourceType), eq(journalEntries.source_id, sourceId)));
+  }
+
+  async function closeWithShortage(shortage: number): Promise<string> {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const opened = await request(server).post("/shifts/open").set(auth).send({ branchId, openingCash: 100 });
+    expect(opened.status).toBe(201);
+    const closed = await request(server).post(`/shifts/${opened.body.id}/close`).set(auth).send({ actualCash: 100 - shortage });
+    expect(closed.status).toBe(201);
+    if (closed.body.status === "PENDING_REVIEW") {
+      await request(server).post(`/shifts/${opened.body.id}/review`).set(auth).send({ decision: "approve" });
+    }
+    return opened.body.id as string;
+  }
+
+  test("a shortage charged to the cashier moves to employee advances and is cleared by payroll at full salary cost", async () => {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const [employee] = await db.select({ id: employees.id }).from(employees).where(eq(employees.user_id, adminId));
+    expect(employee).toBeDefined();
+
+    const shiftId = await closeWithShortage(15);
+    const reconciled = await request(server).post(`/shifts/${shiftId}/reconcile`).set(auth).send({ shortageAmount: 15, shortageResolution: "CASHIER_ADVANCE" });
+    expect(reconciled.status).toBe(201);
+    const adjustmentId = reconciled.body.shortageAdjustmentId as string;
+
+    const advanceEntry = await entryLines("shift_shortage_advance", adjustmentId);
+    expect(advanceEntry).toHaveLength(2);
+    expect(advanceEntry.find((l) => Number(l.debit) === 15)?.code).toBe(roleCode.employee_advances);
+    expect(advanceEntry.find((l) => Number(l.credit) === 15)?.code).toBe(roleCode.cash_variance);
+
+    // السلفة تتخصم في رواتب شهر معزول عن باقي الاختبارات
+    await db.update(payrollAdjustments).set({ entry_date: new Date(2034, 2, 10) }).where(eq(payrollAdjustments.id, adjustmentId));
+    const run = await request(server).post("/hr/payroll-runs").set(auth).send({ year: 2034, month: 3, employees: [{ employeeId: employee.id, grossPay: 1000 }] });
+    expect(run.status).toBe(201);
+    const approved = await request(server).post(`/hr/payroll-runs/${run.body.id}/approve`).set({ Authorization: `Bearer ${accountantToken}` });
+    expect(approved.status).toBe(201);
+
+    const payroll = await entryLines("payroll_run", run.body.id);
+    const byName = Object.fromEntries(payroll.map((l) => [l.code, { debit: Number(l.debit), credit: Number(l.credit) }]));
+    expect(byName[roleCode.salaries_expense]).toEqual({ debit: 1000, credit: 0 });
+    expect(byName[roleCode.salaries_payable]).toEqual({ debit: 0, credit: 985 });
+    expect(byName[roleCode.employee_advances]).toEqual({ debit: 0, credit: 15 });
+  });
+
+  test("cancelling a shortage advance before payroll puts the shortage back on the company", async () => {
+    const server = app.getHttpServer();
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const shiftId = await closeWithShortage(5);
+    const reconciled = await request(server).post(`/shifts/${shiftId}/reconcile`).set(auth).send({ shortageAmount: 5, shortageResolution: "CASHIER_ADVANCE" });
+    expect(reconciled.status).toBe(201);
+    const adjustmentId = reconciled.body.shortageAdjustmentId as string;
+
+    const cancelled = await request(server).post(`/hr/adjustments/${adjustmentId}/cancel`).set(auth).send({ reason: "اتضح إن العجز غلطة عد" });
+    expect(cancelled.status).toBe(201);
+
+    const lines = await entryLines("shift_shortage_advance", adjustmentId);
+    expect(lines.every((l) => l.status === "REVERSED")).toBe(true);
+    const [reversal] = await db.select({ id: journalEntries.id }).from(journalEntries).where(eq(journalEntries.reversal_of_entry_id, (await db.select({ id: journalEntries.id }).from(journalEntries).where(and(eq(journalEntries.source_type, "shift_shortage_advance"), eq(journalEntries.source_id, adjustmentId))))[0].id));
+    expect(reversal).toBeDefined();
   });
 });

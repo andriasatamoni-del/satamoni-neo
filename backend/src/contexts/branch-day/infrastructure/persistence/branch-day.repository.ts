@@ -51,7 +51,7 @@ export class BranchDayRepository implements BranchDayRepositoryPort {
   private toDomain(row: typeof branchDays.$inferSelect): BranchDay {
     return BranchDay.reconstitute(row.id, {
       branchId: row.branch_id,
-      businessDate: String(row.business_date),
+      businessDate: localDateString(row.business_date),
       closedBy: row.closed_by,
       closedAt: row.closed_at,
       totalSales: Number(row.total_sales),
@@ -60,4 +60,10 @@ export class BranchDayRepository implements BranchDayRepositoryPort {
       managerNotes: row.manager_notes,
     });
   }
+}
+
+// عمود date بيرجع Date على منتصف الليل المحلي (localDate) - String() كان بيطلّع "Mon Dec 14 2026 ..." في الـ API
+function localDateString(value: Date | string): string {
+  if (typeof value === "string") return value.slice(0, 10);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
 }

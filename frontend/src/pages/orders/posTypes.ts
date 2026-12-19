@@ -13,6 +13,8 @@ export interface MenuItem {
   imageUrl: string | null;
   isBest: boolean;
   isActive: boolean;
+  addonCategoryIds?: string[];
+  addonSizeLabel?: string | null;
   variants: MenuItemVariant[];
 }
 export interface ComboItem { variantId: string; quantity: number; }
@@ -58,6 +60,13 @@ export interface Order {
   createdAt?: string;
   customerNotes?: string | null;
   addressDetails?: string | null;
+  customerId?: string | null;
+  deliveryFee?: number;
+  deliveryAreaId?: string | null;
+  expectedDeliveryAt?: string | null;
+  orderNumber?: number | null;
+  editedFromOrderId?: string | null;
+  cancellationReason?: string | null;
 }
 
 export interface RemovableIngredient { inventoryItemId: string; name: string; }

@@ -8,6 +8,7 @@ export interface TreasuryWithBalance {
   name: string;
   kind: string;
   branchId: string | null;
+  companyId: string | null;
   accountId: string;
   accountCode: string;
   balance: number;
@@ -21,7 +22,7 @@ export class ListTreasuriesHandler {
     @Inject(ACCOUNT_REPOSITORY) private readonly accounts: AccountRepositoryPort
   ) {}
 
-  async execute(filter?: { branchId?: string }): Promise<TreasuryWithBalance[]> {
+  async execute(filter?: { branchId?: string; companyId?: string }): Promise<TreasuryWithBalance[]> {
     const treasuries = await this.treasuries.list(filter);
     const balances = await this.balanceReader.getBalances(treasuries.map((t) => t.accountId));
 
@@ -29,7 +30,7 @@ export class ListTreasuriesHandler {
     for (const t of treasuries) {
       const account = await this.accounts.findById(t.accountId);
       result.push({
-        id: t.id, name: t.name, kind: t.kind, branchId: t.branchId, accountId: t.accountId,
+        id: t.id, name: t.name, kind: t.kind, branchId: t.branchId, companyId: t.companyId, accountId: t.accountId,
         accountCode: account?.code ?? "", balance: balances.get(t.accountId) ?? 0,
       });
     }

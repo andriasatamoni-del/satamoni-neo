@@ -5,10 +5,12 @@ import { KitchenTicketDispatcher } from "../services/kitchen-ticket-dispatcher.s
 import { buildCustomerReceipt, buildKitchenSummary, buildDeliverySummary } from "../../infrastructure/print-templates";
 import type { OrderRegisteredEvent } from "../../../orders/domain/events/order-registered.event";
 
-// تيك أواي/دليفري - عند إنشاء الطلب فورًا (نفس لحظة تأكيد الطلب، راجع db/print-queue.js:
-// queueOrderCreationPrintJobs). صالة: مفيش طباعة عند الإنشاء خالص - تذاكر المطبخ بتتطبع لما المطبخ
-// يقدّم الطلب لـPREPARING فعليًا (QueueDineinPreparingPrintJobsHandler)، والفاتورة بطلب الجرسون
-// (QueueDineinBillPrintJobHandler)
+// الطباعة بتحصل لحظة قبول الطلب (= بدء التحضير PREPARING):
+// - طلب الكاشير بيتقبل وقت ما يتسجّل، فبيتطبع هنا مع OrderRegistered على طول.
+// - طلب جاي من برّه (موقع/واتساب/كول سنتر) بيتسجّل NEW من غير طباعة، ويتطبع لما الكاشير أو شاشة المطبخ
+//   يقبلوه (QueueDineinPreparingPrintJobsHandler بينادي printAccepted).
+// تيك أواي: إيصال + ملخص مطبخ + تذاكر محطات. دليفري: ملخص دليفري + تذاكر. صالة: تذاكر مطبخ بس
+// (الفاتورة بطلب الجرسون - QueueDineinBillPrintJobHandler). مفاتيح idempotency بتمنع التكرار.
 @Injectable()
 export class QueueOrderCreationPrintJobsHandler {
   private readonly logger = new Logger(QueueOrderCreationPrintJobsHandler.name);
@@ -20,12 +22,17 @@ export class QueueOrderCreationPrintJobsHandler {
   ) {}
 
   async handle(event: OrderRegisteredEvent): Promise<void> {
-    const data = await this.orderPrintData.build(event.orderId);
+    await this.printAccepted(event.orderId, { onlyIfAccepted: true });
+  }
+
+  async printAccepted(orderId: string, opts: { onlyIfAccepted?: boolean } = {}): Promise<void> {
+    const data = await this.orderPrintData.build(orderId);
     if (!data) {
-      this.logger.warn(`تخطّي طباعة الطلب ${event.orderId} - الطلب مش موجود`);
+      this.logger.warn(`تخطّي طباعة الطلب ${orderId} - الطلب مش موجود`);
       return;
     }
     const { order, summary, items } = data;
+    if (opts.onlyIfAccepted && order.kitchenStatus === "NEW") return;
 
     if (order.orderType === "takeaway") {
       await this.printJobQueuer.queueForType({
@@ -45,6 +52,8 @@ export class QueueOrderCreationPrintJobsHandler {
         contentHtml: buildDeliverySummary({ order: summary, items }),
         idempotencyKey: `order:${order.id}:type:DELIVERY_SUMMARY`, createdBy: order.createdBy,
       });
+      await this.kitchenTicketDispatcher.dispatch({ orderId: order.id, branchId: order.branchId, order: summary, items, createdBy: order.createdBy });
+    } else {
       await this.kitchenTicketDispatcher.dispatch({ orderId: order.id, branchId: order.branchId, order: summary, items, createdBy: order.createdBy });
     }
   }

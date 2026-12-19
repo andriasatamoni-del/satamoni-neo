@@ -437,7 +437,6 @@ export const PAYMENT_METHODS = [
   { key: "cash", name: "الدفع نقدًا - كاش", kind: "cash", weight: 62 },
   { key: "visa", name: "فيزا - ماكينة البنك الأهلي", kind: "card_or_wallet", settlementChannel: "visa_pos", weight: 17 },
   { key: "instapay", name: "إنستاباي", kind: "card_or_wallet", settlementChannel: "instapay", weight: 12 },
-  { key: "vodafone", name: "فودافون كاش", kind: "card_or_wallet", settlementChannel: "vodafone_cash", weight: 7 },
   { key: "orange", name: "أورانج كاش", kind: "card_or_wallet", settlementChannel: "orange_cash", weight: 2 },
   { key: "corporate", name: "آجل - حسابات الشركات", kind: "credit", weight: 0 },
 ] as const;

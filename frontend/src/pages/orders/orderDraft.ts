@@ -45,8 +45,9 @@ export function orderTotal(subtotal: number, draft: OrderDraft): number {
   return Math.max(0, subtotal - discountAmount(draft));
 }
 
+// العميل بيتسجّل في الدليفري بس، التيك أواي والصالة من غير عميل
 export function takesCustomer(orderType: string): boolean {
-  return orderType === "takeaway" || orderType === "delivery";
+  return orderType === "delivery";
 }
 
 export function missingCustomerDetails(draft: OrderDraft): string | null {

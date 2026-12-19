@@ -87,7 +87,7 @@ export class InventoryController {
   ) {}
 
   @Get("items")
-  @RequirePermission(PERMISSION.INVENTORY_ITEMS_VIEW, PERMISSION.INVENTORY_ITEMS_MANAGE)
+  @RequirePermission(PERMISSION.INVENTORY_ITEMS_VIEW, PERMISSION.INVENTORY_ITEMS_MANAGE, PERMISSION.INVENTORY_OPENING_BALANCE)
   async list(@Query() query: ListInventoryItemsQueryDto) {
     const { page, filter } = splitListQuery(query);
     const { items, total } = await this.listItems.execute(filter, page);

@@ -17,6 +17,7 @@ import { ReviewDriverSettlementHandler } from "../../../src/contexts/delivery/ap
 import { OpenShiftHandler } from "../../../src/contexts/shifts/application/commands/open-shift.handler";
 import { CloseShiftHandler } from "../../../src/contexts/shifts/application/commands/close-shift.handler";
 import { RegisterCashDrawerEntryHandler } from "../../../src/contexts/shifts/application/commands/register-cash-drawer-entry.handler";
+import { ApproveCashDrawerEntryHandler } from "../../../src/contexts/shifts/application/commands/manage-cash-drawer-entry.handlers";
 import { ReviewShiftVarianceHandler } from "../../../src/contexts/shifts/application/commands/review-shift-variance.handler";
 import { CloseBranchDayHandler } from "../../../src/contexts/branch-day/application/commands/close-branch-day.handler";
 import { CheckInEmployeeHandler } from "../../../src/contexts/hr-payroll/application/commands/check-in-employee.handler";
@@ -258,7 +259,7 @@ async function placeOrder(ctx: SeedContext, day: string, state: BranchDayState, 
 
   if (channel === "pos" && ctx.rand() < 0.03) {
     ctx.clock.advanceMinutes(between(ctx.rand, 2, 6));
-    await handler(ctx, CancelOrderHandler).execute({ orderId: order.id, cancelledBy: state.managerId });
+    await handler(ctx, CancelOrderHandler).execute({ orderId: order.id, reason: "العميل لغى الطلب", cancelledBy: state.managerId });
     await audit(ctx, state.managerId, "POST /orders/:id/cancel", "order", order.id, state.branchId, { reason: "العميل لغى الطلب" });
     count(ctx, "orders:cancelled");
     return null;
@@ -332,7 +333,10 @@ async function placeWhatsappOrder(ctx: SeedContext, day: string, state: BranchDa
 async function fulfil(ctx: SeedContext, day: string, state: BranchDayState, placed: PlacedOrder, channel: Channel) {
   const kitchen = handler(ctx, AdvanceKitchenStatusHandler);
   const status = handler(ctx, UpdateOrderStatusHandler);
-  for (const [step, minutes] of [["ACCEPTED", 2], ["PREPARING", 3], ["READY", between(ctx.rand, 9, 16)]] as const) {
+  // بعض الطلبات بتتقبل تلقائي وتبدأ PREPARING من أول ما تتسجل - نكمّل من الحالة الحالية
+  const [current] = await ctx.db.select({ kitchen: orders.kitchen_status }).from(orders).where(eq(orders.id, placed.id));
+  for (const [step, minutes] of [["PREPARING", 5], ["READY", between(ctx.rand, 9, 16)]] as const) {
+    if (step === "PREPARING" && current?.kitchen !== "NEW") continue;
     ctx.clock.advanceMinutes(minutes);
     await kitchen.execute({ orderId: placed.id, kitchenStatus: step });
   }
@@ -379,7 +383,9 @@ async function drawerEntry(ctx: SeedContext, state: BranchDayState) {
     ? pick(ctx.rand, [["عيش وخضار من السوق", 150, 420], ["ثلج", 60, 120]] as const)
     : pick(ctx.rand, [["مواصلات طيار", 40, 90], ["منظفات وأكياس زبالة", 70, 180], ["كارت شحن موبايل الفرع", 50, 100], ["إكرامية عامل نظافة العمارة", 50, 100]] as const);
   const amount = between(ctx.rand, min, max);
-  await handler(ctx, RegisterCashDrawerEntryHandler).execute({ shiftId: state.shiftId, entryType: purchase ? "PURCHASE" : "EXPENSE", amount, label, createdBy: state.cashierId });
+  const entry = await handler(ctx, RegisterCashDrawerEntryHandler).execute({ shiftId: state.shiftId, entryType: purchase ? "PURCHASE" : "EXPENSE", amount, label, createdBy: state.cashierId });
+  // الكاشير بيسجّل مسودة، والاعتماد (القيد) بيحصل من المحاسب/المدير
+  await handler(ctx, ApproveCashDrawerEntryHandler).execute({ shiftId: state.shiftId, entryId: entry.id, approvedBy: state.managerId });
   state.drawerOut += amount;
   count(ctx, "cashDrawerEntries");
 }

@@ -16,12 +16,13 @@ import {
   SupplierPaymentInvoiceMismatchError,
   SupplierInvoiceNotPayableError,
 } from "../../domain/errors";
+import { AccountingPostingService } from "../../../accounting/application/services/accounting-posting.service";
+import { POSTING_ROLE } from "../../../accounting/domain/posting-role";
 import { RegisterJournalEntryHandler } from "../../../accounting/application/commands/register-journal-entry.handler";
 import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../../accounting/domain/ports/account-repository.port";
 import { TREASURY_REPOSITORY, type TreasuryRepositoryPort } from "../../../treasury/domain/ports/treasury-repository.port";
 import { TreasuryNotFoundError } from "../../../treasury/domain/errors";
 
-const ACCOUNTS_PAYABLE_ACCOUNT_CODE = "2100";
 const PAYABLE_INVOICE_STATUSES = ["APPROVED", "PARTIALLY_PAID"];
 const INVOICE_TOLERANCE = 0.01;
 
@@ -47,7 +48,8 @@ export class RegisterSupplierPaymentHandler {
     @Inject(SUPPLIER_REPOSITORY) private readonly suppliers: SupplierRepositoryPort,
     @Inject(TREASURY_REPOSITORY) private readonly treasuries: TreasuryRepositoryPort,
     @Inject(ACCOUNT_REPOSITORY) private readonly accounts: AccountRepositoryPort,
-    private readonly registerJournalEntry: RegisterJournalEntryHandler
+    private readonly registerJournalEntry: RegisterJournalEntryHandler,
+    private readonly posting: AccountingPostingService
   ) {}
 
   async execute(command: RegisterSupplierPaymentCommand): Promise<SupplierPayment> {
@@ -73,9 +75,9 @@ export class RegisterSupplierPaymentHandler {
     const payment = SupplierPayment.register(command);
     await this.payments.save(payment);
 
-    const apAccount = await this.accounts.findByCode(ACCOUNTS_PAYABLE_ACCOUNT_CODE);
+    const apAccount = await this.posting.resolveAccount(POSTING_ROLE.SUPPLIER_PAYABLE, { branchId: command.branchId });
     if (!apAccount) {
-      this.logger.warn(`تخطّي ترحيل قيد سداد المورد ${payment.id} - دليل الحسابات لسه مش معدّ (${ACCOUNTS_PAYABLE_ACCOUNT_CODE})`);
+      this.logger.warn(`تخطّي ترحيل قيد سداد المورد ${payment.id} - دليل الحسابات لسه مش معدّ (${POSTING_ROLE.SUPPLIER_PAYABLE})`);
     } else {
       const entry = await this.registerJournalEntry.execute({
         sourceType: "supplier_payment",

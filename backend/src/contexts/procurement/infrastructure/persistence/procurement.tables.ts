@@ -1,8 +1,7 @@
-// Drizzle table definitions for the procurement tables.
-// Column keys keep the database's snake_case names, so query rows have the same shape the API has always returned.
-// Triggers and functions are not modelled here; they live in the SQL migrations under backend/drizzle/.
 import { pgTable, text, timestamp, unique, check, uuid, integer, numeric, foreignKey, index, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { companies } from "../../../companies/infrastructure/persistence/companies.tables";
+import { SATAMONI_COMPANY_ID } from "../../../companies/domain/company";
 import { localDate } from "../../../../shared/database/columns";
 import { journalEntries } from "../../../accounting/infrastructure/persistence/accounting.tables";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
@@ -21,8 +20,14 @@ export const suppliers = pgTable("suppliers", {
   status: text().default('ACTIVE').notNull(),
   legacy_supplier_id: integer(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  company_id: uuid().default(SATAMONI_COMPANY_ID).notNull(),
 }, (table) => [
-  unique("suppliers_name_key").on(table.name),
+  foreignKey({
+      columns: [table.company_id],
+      foreignColumns: [companies.id],
+      name: "suppliers_company_id_fkey"
+    }),
+  unique("suppliers_company_name_key").on(table.company_id, table.name),
   check("suppliers_status_check", sql`status = ANY (ARRAY['ACTIVE'::text, 'INACTIVE'::text, 'BLOCKED'::text])`),
 ]);
 

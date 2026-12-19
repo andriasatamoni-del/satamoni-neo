@@ -6,6 +6,7 @@ import {
   type SupplierInvoiceRepositoryPort,
 } from "../../domain/ports/supplier-invoice-repository.port";
 import { SupplierInvoiceNotFoundError } from "../../domain/errors";
+import { POSTING_ROLE } from "../../../accounting/domain/posting-role";
 import { RegisterJournalEntryHandler } from "../../../accounting/application/commands/register-journal-entry.handler";
 import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../../accounting/domain/ports/account-repository.port";
 import { AccountingPostingService } from "../../../accounting/application/services/accounting-posting.service";
@@ -13,16 +14,12 @@ import { TransactionService } from "../../../../shared/database/transaction-cont
 import { SegregationOfDutiesError } from "../../../../shared/domain/domain-error";
 
 const VARIANCE_TOLERANCE = 0.0000001;
-const INVENTORY_ACCOUNT_CODE = "1400";
-const ACCOUNTS_PAYABLE_ACCOUNT_CODE = "2100";
 
 export interface ApproveSupplierInvoiceCommand {
   supplierInvoiceId: string;
   approvedBy?: string | null;
 }
 
-// بيرحّل قيد الفرق بس (لو موجود) ويحوّل الحالة لـAPPROVED - نفس فلسفة الريبو القديم بالظبط: اعتماد
-// فاتورة فيها فرق قرار واعي، مش تلقائي أبدًا (مفيش موافقة تلقائية على فرق)
 @Injectable()
 export class ApproveSupplierInvoiceHandler {
   private readonly logger = new Logger(ApproveSupplierInvoiceHandler.name);
@@ -35,8 +32,6 @@ export class ApproveSupplierInvoiceHandler {
     private readonly tx: TransactionService
   ) {}
 
-  // Phase 3.1: BL-05 - the user who created the invoice may not approve it; one transaction + row lock so the variance journal is
-  // posted exactly once even for concurrent/replayed approvals; a missing chart of accounts rejects the approval (strict mode).
   async execute(command: ApproveSupplierInvoiceCommand): Promise<SupplierInvoice> {
     return this.tx.run(() => this.executeInTransaction(command));
   }
@@ -54,10 +49,10 @@ export class ApproveSupplierInvoiceHandler {
     if (!wasApprovedNow) return invoice; // idempotent - كانت معتمدة بالفعل
 
     if (Math.abs(invoice.varianceAmount) > VARIANCE_TOLERANCE) {
-      const acc = await this.posting.requireAccounts([INVENTORY_ACCOUNT_CODE, ACCOUNTS_PAYABLE_ACCOUNT_CODE], "supplier_invoice_variance", invoice.id);
+      const acc = await this.posting.requireAccounts([POSTING_ROLE.INVENTORY, POSTING_ROLE.SUPPLIER_PAYABLE], { branchId: invoice.branchId }, "supplier_invoice_variance", invoice.id);
       if (acc) {
-        const inventoryAccount = acc[INVENTORY_ACCOUNT_CODE];
-        const apAccount = acc[ACCOUNTS_PAYABLE_ACCOUNT_CODE];
+        const inventoryAccount = acc[POSTING_ROLE.INVENTORY];
+        const apAccount = acc[POSTING_ROLE.SUPPLIER_PAYABLE];
         const variance = invoice.varianceAmount;
         const lines = variance > 0
           ? [

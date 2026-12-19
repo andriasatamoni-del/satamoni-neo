@@ -4,11 +4,11 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { AppModule } from "../../../src/app.module";
 import { DATABASE } from "../../../src/shared/database/database.module";
-import { accounts, journalEntries, journalEntryLines } from "../../../src/contexts/accounting/infrastructure/persistence/accounting.tables";
+import { accounts, companyPostingAccounts, journalEntries, journalEntryLines } from "../../../src/contexts/accounting/infrastructure/persistence/accounting.tables";
 import { branches } from "../../../src/contexts/branches/infrastructure/persistence/branches.tables";
 import { users } from "../../../src/contexts/identity-access/infrastructure/persistence/identity-access.tables";
 import { truncate } from "../helpers/db";
-import { eq, inArray, isNull, like, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, or } from "drizzle-orm";
 import { bankAccounts, banks, treasuries } from "../../../src/contexts/treasury/infrastructure/persistence/treasury.tables";
 import type { Database } from "../../../src/shared/database/database.token";
 
@@ -53,6 +53,7 @@ describe("Treasury - /treasuries و /banks (e2e ضد تطبيق حقيقي كا�
     // قيود POSTED مش قابلة للحذف بـDELETE عادي (trigger المناعة) - TRUNCATE بس بيتخطى الـtriggers
     // دي، نفس اتفاقية باقي تستات المحاسبة بالظبط (order-sale-posting/payroll-approval-posting)
     await truncate(database, journalEntryLines, journalEntries);
+    if (branchId) await database.delete(companyPostingAccounts).where(eq(companyPostingAccounts.branch_id, branchId));
     await database.delete(treasuries).where(or(eq(treasuries.branch_id, branchId), isNull(treasuries.branch_id)));
     if (bankTreasuryId) await database.delete(accounts).where(like(accounts.code, "BANK-%"));
     await database.delete(accounts).where(like(accounts.code, "TRSY-%"));
@@ -77,6 +78,18 @@ describe("Treasury - /treasuries و /banks (e2e ضد تطبيق حقيقي كا�
     expect(res.body[0].kind).toBe("MAIN");
     expect(res.body[0].balance).toBe(0);
     mainTreasuryId = res.body[0].id;
+  });
+
+  test("خزينة الفرع الرئيسية بتبقى نقدية الفرع: دور النقدية للفرع مربوط بحسابها، وحسابها تحت النقدية في الشجرة", async () => {
+    const database = app.get<Database>(DATABASE);
+    const [treasury] = await database.select({ accountId: treasuries.account_id }).from(treasuries).where(eq(treasuries.id, mainTreasuryId));
+    const [mapping] = await database
+      .select({ accountId: companyPostingAccounts.account_id })
+      .from(companyPostingAccounts)
+      .where(and(eq(companyPostingAccounts.role, "cash"), eq(companyPostingAccounts.branch_id, branchId)));
+    expect(mapping?.accountId).toBe(treasury.accountId);
+    const [account] = await database.select({ parent: accounts.parent_account_id }).from(accounts).where(eq(accounts.id, treasury.accountId));
+    expect(account.parent).not.toBeNull();
   });
 
   test("POST /treasuries تاني على نفس الفرع بـkind MAIN -> 400 (خزينة رئيسية واحدة بس)", async () => {

@@ -1,18 +1,20 @@
 import { useState } from "react";
 import { Button } from "../../shared/ui/Button";
-import { sellableVariants, type SellableAddon, type SellableVariant } from "./menuPricing";
+import { addonsForItem, sellableVariants, type SellableAddon, type SellableVariant } from "./menuPricing";
 import { formatPrice } from "./posLabels";
 import type { CartLineAddon, MenuItem, PriceMenu, RemovableIngredient } from "./posTypes";
 
 export function ItemPickerDialog({
   item,
+  categoryName,
   priceMenu,
-  addons,
+  addons: allAddons,
   removableIngredientsOf,
   onAdd,
   onClose,
 }: {
   item: MenuItem;
+  categoryName?: string | null;
   priceMenu: PriceMenu;
   addons: SellableAddon[];
   removableIngredientsOf: (variantId: string) => RemovableIngredient[];
@@ -25,6 +27,7 @@ export function ItemPickerDialog({
   const [withoutIds, setWithoutIds] = useState<string[]>([]);
   const selectedVariant = variants.find((v) => v.id === variantId) ?? variants[0];
   const removable = removableIngredientsOf(selectedVariant.id);
+  const addons = addonsForItem(allAddons, { ...item, categoryName }, selectedVariant.label);
 
   const chosenAddons: CartLineAddon[] = addons
     .filter((addon) => (addonQuantities[addon.variantId] ?? 0) > 0)

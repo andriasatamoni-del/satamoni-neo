@@ -6,7 +6,7 @@ import { SUPPLIER_REPOSITORY, type SupplierRepositoryPort } from "../../domain/p
 export class ListSuppliersHandler {
   constructor(@Inject(SUPPLIER_REPOSITORY) private readonly suppliers: SupplierRepositoryPort) {}
 
-  async execute(): Promise<Supplier[]> {
-    return this.suppliers.list();
+  async execute(companyId?: string | null): Promise<Supplier[]> {
+    return this.suppliers.list(companyId);
   }
 }

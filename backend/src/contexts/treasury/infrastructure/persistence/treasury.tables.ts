@@ -1,8 +1,7 @@
-// Drizzle table definitions for the treasury tables.
-// Column keys keep the database's snake_case names, so query rows have the same shape the API has always returned.
-// Triggers and functions are not modelled here; they live in the SQL migrations under backend/drizzle/.
 import { pgTable, text, timestamp, unique, check, uuid, boolean, foreignKey, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { companies } from "../../../companies/infrastructure/persistence/companies.tables";
+import { SATAMONI_COMPANY_ID } from "../../../companies/domain/company";
 import { accounts } from "../../../accounting/infrastructure/persistence/accounting.tables";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
 
@@ -13,7 +12,13 @@ export const treasuries = pgTable("treasuries", {
   branch_id: uuid(),
   account_id: uuid().notNull(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  company_id: uuid().default(SATAMONI_COMPANY_ID).notNull(),
 }, (table) => [
+  foreignKey({
+      columns: [table.company_id],
+      foreignColumns: [companies.id],
+      name: "treasuries_company_id_fkey"
+    }),
   uniqueIndex("idx_treasuries_one_main_per_branch").using("btree", table.branch_id.asc().nullsLast()).where(sql`(kind = 'MAIN'::text)`),
   foreignKey({
       columns: [table.account_id],

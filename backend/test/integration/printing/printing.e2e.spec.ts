@@ -202,27 +202,14 @@ describe("نظام الطباعة (TIER3-4) - طابعات + محطات تحضي
     expect(second.body.id).not.toBe(first.body.id);
   });
 
-  test("صالة: مفيش طباعة عند التسجيل، تذكرة مطبخ بس لما التحضير يوصل PREPARING", async () => {
+  test("طلب كاشير صالة: بيتقبل ويتطبع تذكرة مطبخ فورًا وهو PREPARING على طول", async () => {
     const orderRes = await request(app.getHttpServer())
       .post("/orders")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ branchId, orderType: "dinein", tableNumber: "T-طباعة-1", items: [{ variantId, quantity: 1 }] });
     expect(orderRes.status).toBe(201);
+    expect(orderRes.body.kitchenStatus).toBe("PREPARING");
     const dineinOrderId = orderRes.body.id;
-
-    const beforeJobs = await request(app.getHttpServer())
-      .get(`/printing/print-jobs?branchId=${branchId}&orderId=${dineinOrderId}`)
-      .set("Authorization", `Bearer ${adminToken}`);
-    expect(beforeJobs.body).toHaveLength(0);
-
-    await request(app.getHttpServer())
-      .patch(`/orders/${dineinOrderId}/kitchen-status`)
-      .set("Authorization", `Bearer ${adminToken}`)
-      .send({ kitchenStatus: "ACCEPTED" });
-    await request(app.getHttpServer())
-      .patch(`/orders/${dineinOrderId}/kitchen-status`)
-      .set("Authorization", `Bearer ${adminToken}`)
-      .send({ kitchenStatus: "PREPARING" });
 
     const afterJobs = await request(app.getHttpServer())
       .get(`/printing/print-jobs?branchId=${branchId}&orderId=${dineinOrderId}`)
@@ -240,5 +227,31 @@ describe("نظام الطباعة (TIER3-4) - طابعات + محطات تحضي
       .post(`/printing/print-jobs/dine-in-bill/${dineinOrderId}`)
       .set("Authorization", `Bearer ${adminToken}`);
     expect(billAgainRes.body.id).toBe(billRes.body.id);
+  });
+
+  test("طلب كول سنتر: مفيش طباعة وهو NEW، وأول ما يتقبل يبقى PREPARING ويتطبع على برنتر المطبخ فورًا", async () => {
+    const orderRes = await request(app.getHttpServer())
+      .post("/orders")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ branchId, orderType: "delivery", source: "callcenter", customerName: "عميل-كول", customerPhone: "01000000999", addressDetails: "شارع 1", items: [{ variantId, quantity: 1 }] });
+    expect(orderRes.status).toBe(201);
+    expect(orderRes.body.kitchenStatus).toBe("NEW");
+    const orderId = orderRes.body.id;
+
+    const before = await request(app.getHttpServer())
+      .get(`/printing/print-jobs?branchId=${branchId}&orderId=${orderId}`)
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(before.body).toHaveLength(0);
+
+    const accepted = await request(app.getHttpServer())
+      .patch(`/orders/${orderId}/kitchen-status`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ kitchenStatus: "PREPARING" });
+    expect(accepted.status).toBe(200);
+
+    const after = await request(app.getHttpServer())
+      .get(`/printing/print-jobs?branchId=${branchId}&orderId=${orderId}`)
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(after.body.map((j: { printType: string }) => j.printType).sort()).toEqual(["DELIVERY_SUMMARY", "KITCHEN_TICKET"]);
   });
 });

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq, gte, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { DATABASE, type Database } from "../../../../shared/database/database.token";
 import { DriverNotFoundError } from "../../domain/errors";
 import { DRIVER_ORDER_BONUS_EGP } from "../../domain/driver-bonus-policy";
@@ -27,15 +27,16 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
       .where(
         and(
           eq(deliveryAssignments.driver_id, driverId),
-          eq(deliveryAssignments.status, "DELIVERED"),
-          isNull(deliveryAssignments.settlement_id)
+          inArray(deliveryAssignments.status, SETTLEABLE_STATUSES),
+          isNull(deliveryAssignments.settlement_id),
+          ne(orders.status, "cancelled")
         )
       );
 
     let codExpected = 0;
     let codCollected = 0;
     for (const row of rows) {
-      if (row.method_kind === "cash") {
+      if (isCashOnDelivery(row.method_kind)) {
         codExpected += Number(row.total);
         codCollected += Number(row.collected_amount ?? row.total);
       }
@@ -60,8 +61,9 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
       .where(
         and(
           eq(deliveryAssignments.branch_id, branchId),
-          eq(deliveryAssignments.status, "DELIVERED"),
-          isNull(deliveryAssignments.settlement_id)
+          inArray(deliveryAssignments.status, SETTLEABLE_STATUSES),
+          isNull(deliveryAssignments.settlement_id),
+          ne(orders.status, "cancelled")
         )
       );
 
@@ -74,7 +76,7 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
         pendingCash: 0,
       };
       existing.pendingOrderCount += 1;
-      if (row.method_kind === "cash") existing.pendingCash += Number(row.total);
+      if (isCashOnDelivery(row.method_kind)) existing.pendingCash += Number(row.total);
       byDriver.set(row.driver_id, existing);
     }
     return [...byDriver.values()].sort((a, b) => a.driverName.localeCompare(b.driverName));
@@ -122,7 +124,7 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
       collected: r.settlement_id !== null,
     }));
 
-    const cashOrders = dayOrders.filter((o) => o.paymentKind === "cash");
+    const cashOrders = dayOrders.filter((o) => isCashOnDelivery(o.paymentKind));
     return {
       driverId,
       driverName: driver.name,
@@ -136,4 +138,12 @@ export class DriverSettlementReader implements DriverSettlementReaderPort {
       cashCollectedCount: cashOrders.filter((o) => o.collected).length,
     };
   }
+}
+
+// التحصيل المجمّع بيتعمل لما الطيار يرجع: الأوردرات اللي لسه "في الطريق" بتتحسب معاه وبتتعلّم اتسلّمت وقت التسوية
+const SETTLEABLE_STATUSES = ["OUT_FOR_DELIVERY", "DELIVERED"];
+
+// طلب دليفري من غير طريقة دفع متسجّلة = كاش عند الاستلام (نفس قيد البيع اللي بيروح للنقدية)
+function isCashOnDelivery(kind: string | null): boolean {
+  return kind === null || kind === "cash";
 }

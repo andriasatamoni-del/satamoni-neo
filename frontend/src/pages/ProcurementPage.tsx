@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCompany, withCompany } from "../shared/company/CompanyContext";
 import { apiRequest, ApiError } from "../shared/api/client";
 import { useAuth } from "../shared/auth/AuthContext";
 import { PageHeader } from "../shared/ui/PageHeader";
@@ -172,11 +173,10 @@ export function ProcurementPage() {
   const canSeeOrders = can(user, PERMISSION.PROCUREMENT_PURCHASE_ORDERS_VIEW, PERMISSION.PROCUREMENT_PURCHASE_ORDERS_MANAGE);
   const canManageOrders = can(user, PERMISSION.PROCUREMENT_PURCHASE_ORDERS_MANAGE);
 
-  // أذون الاستلام والفواتير بتتحمّل مع الصفحة لأن فورمات تابات تانية بتستخدمها (الفاتورة/المرتجع بيختاروا إذن،
-  // والسداد بيختار فاتورة). باقي القوايم بتتحمّل لما التاب بتاعها يتفتح.
+  const { companyId } = useCompany();
   const suppliersQuery = useQuery({
-    queryKey: ["procurement", "suppliers"],
-    queryFn: () => apiRequest<Supplier[]>("/procurement/suppliers"),
+    queryKey: ["procurement", "suppliers", companyId],
+    queryFn: () => apiRequest<Supplier[]>(withCompany("/procurement/suppliers", companyId)),
     enabled: canSeeSuppliers,
   });
   const { branches } = useBranchOptions<Branch>();
@@ -200,7 +200,6 @@ export function ProcurementPage() {
     queryFn: () => apiRequest<SupplierInvoice[]>("/procurement/supplier-invoices"),
     enabled: canSeePurchasing,
   });
-  // أوامر الشراء وجدول أذون الاستلام صفحات من السيرفر (NEO-6)؛ قائمة الأذون الكاملة فوق لسه لفورم الفواتير والمرتجعات
   const purchaseOrdersList = useListState(["q", "status", "from", "to"] as const, { prefix: "po." });
   const purchaseOrdersQuery = usePaginatedQuery<PurchaseOrder>(["procurement", "purchase-orders"], "/procurement/purchase-orders", purchaseOrdersList.params, {
     enabled: canSeeOrders && tab === "purchase-orders",
@@ -213,7 +212,7 @@ export function ProcurementPage() {
 
   const [newSupplierName, setNewSupplierName] = useState("");
   const createSupplier = useMutation({
-    mutationFn: () => apiRequest("/procurement/suppliers", { method: "POST", body: { name: newSupplierName } }),
+    mutationFn: () => apiRequest("/procurement/suppliers", { method: "POST", body: { name: newSupplierName, companyId: companyId ?? undefined } }),
     onSuccess: () => {
       setNewSupplierName("");
       queryClient.invalidateQueries({ queryKey: ["procurement", "suppliers"] });
@@ -265,7 +264,6 @@ export function ProcurementPage() {
     },
   });
 
-  // --- فواتير الموردين ---
   const [invoiceForm, setInvoiceForm] = useState({
     supplierId: "", branchId: "", goodsReceiptId: "", supplierInvoiceNumber: "", inventoryItemId: "", invoicedQuantity: "", unitPrice: "",
   });
@@ -308,7 +306,6 @@ export function ProcurementPage() {
     },
   });
 
-  // --- سدادات الموردين ---
   const [paymentForm, setPaymentForm] = useState({ supplierId: "", branchId: "", treasuryId: "", supplierInvoiceId: "", amount: "", referenceNumber: "", notes: "" });
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const createPayment = useMutation({
@@ -343,7 +340,6 @@ export function ProcurementPage() {
     enabled: canSeePurchasing && !!balanceSupplierId,
   });
 
-  // --- طلبات الشراء ---
   const [purchaseRequestForm, setPurchaseRequestForm] = useState({ branchId: "", reason: "", inventoryItemId: "", requestedQuantity: "" });
   const [purchaseRequestError, setPurchaseRequestError] = useState<string | null>(null);
   const createPurchaseRequest = useMutation({
@@ -408,7 +404,6 @@ export function ProcurementPage() {
     onError: (err) => setConvertError(err instanceof ApiError ? err.message : "حصل خطأ غير متوقع"),
   });
 
-  // --- مرتجعات المشتريات ---
   const [purchaseReturnForm, setPurchaseReturnForm] = useState({
     branchId: "", supplierId: "", goodsReceiptId: "", reason: "", inventoryItemId: "", quantity: "", unit: "",
   });
@@ -453,8 +448,6 @@ export function ProcurementPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["procurement", "purchase-orders"] }),
   });
 
-  // استلام أمر شراء: الكميات المقترحة = المتبقي لكل صنف، وبعد التسجيل بيتأكد فورًا (ترحيل المخزون +
-  // تحديث حالة الأمر لـ"اتسلّم جزئيًا/بالكامل")
   const [receivingOrderId, setReceivingOrderId] = useState<string | null>(null);
   const [receivingQuantities, setReceivingQuantities] = useState<Record<string, string>>({});
   const [receivingDocumentNumber, setReceivingDocumentNumber] = useState("");
@@ -547,7 +540,6 @@ export function ProcurementPage() {
   const purchaseReturnsList = useListState([] as const, { prefix: "ret." });
   const purchaseReturnsPageQuery = usePaginatedQuery<PurchaseReturn>(["procurement", "purchase-returns"], "/procurement/purchase-returns", purchaseReturnsList.params, { enabled: canSeePurchasing && tab === "purchase-returns" });
   const purchaseOrders = purchaseOrdersQuery.data?.items ?? [];
-  // NEO-6: the table shows one page; keep the order being received even when it leaves that page (paging, a filter, a refetch)
   const receivingOrderRef = useRef<(typeof purchaseOrders)[number] | null>(null);
   const receivingOrder = receivingOrderId
     ? (receivingOrderRef.current = purchaseOrders.find((o) => o.id === receivingOrderId) ?? (receivingOrderRef.current?.id === receivingOrderId ? receivingOrderRef.current : null))

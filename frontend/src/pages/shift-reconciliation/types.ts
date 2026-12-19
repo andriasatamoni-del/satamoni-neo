@@ -60,6 +60,10 @@ export interface ShiftDrawerEntry {
   label: string;
   notes: string | null;
   createdAt: string;
+  vendorName?: string | null;
+  invoiceNumber?: string | null;
+  lines?: { description: string; unit: string | null; quantity: number; unitPrice: number; lineTotal: number }[];
+  status?: "draft" | "approved";
 }
 
 export interface ShiftReconciliation {

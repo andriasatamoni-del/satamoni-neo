@@ -6,7 +6,7 @@ import { useCan } from "../../shared/auth/AuthContext";
 import { PERMISSION } from "../../shared/auth/permissions";
 import { usePaginatedQuery } from "../../shared/api/usePaginatedQuery";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Pagination, TBody, TD, TH, THead, TR, Table, Textarea, useListState } from "../../shared/ui";
-import { METHOD_KIND_LABELS, ORDER_TYPE_LABELS, formatMoney, type ShiftOrderLine, type ShiftReconciliation, type ShortageResolution } from "./types";
+import { METHOD_KIND_LABELS, ORDER_TYPE_LABELS, formatMoney, type ShiftDrawerEntry, type ShiftOrderLine, type ShiftReconciliation, type ShortageResolution } from "./types";
 
 export const SHIFT_ORDERS_LIST_PREFIX = "orders.";
 const SHIFT_ORDERS_PAGE_SIZE = 20;
@@ -94,30 +94,7 @@ export function ShiftReconciliationDetail({ shiftId }: { shiftId: string }) {
 
       <ShiftOrdersCard shiftId={shiftId} cancelledOrderCount={data.cancelledOrderCount} />
 
-      {data.drawerEntries.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>مصروفات ومشتريات من الدرج</CardTitle>
-          </CardHeader>
-          <CardBody className="p-0">
-            <Table>
-              <THead>
-                <TR><TH>الوقت</TH><TH>النوع</TH><TH>البيان</TH><TH>المبلغ</TH></TR>
-              </THead>
-              <TBody>
-                {data.drawerEntries.map((entry) => (
-                  <TR key={entry.id}>
-                    <TD>{new Date(entry.createdAt).toLocaleTimeString("ar-EG")}</TD>
-                    <TD>{entry.entryType === "EXPENSE" ? "مصروف" : "مشتريات"}</TD>
-                    <TD>{entry.label}{entry.notes ? ` — ${entry.notes}` : ""}</TD>
-                    <TD>{formatMoney(entry.amount)}</TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          </CardBody>
-        </Card>
-      )}
+      {data.drawerEntries.length > 0 && <DrawerEntriesCard shiftId={shiftId} entries={data.drawerEntries} />}
 
       {shift.reconciliationStatus === "RECONCILED" ? (
         <ReconciledSummary data={data} />
@@ -125,6 +102,67 @@ export function ShiftReconciliationDetail({ shiftId }: { shiftId: string }) {
         <ReconcileForm data={data} />
       ) : null}
     </div>
+  );
+}
+
+// الكاشير بيسجّل المصروفات والمشتريات كمسودة؛ المحاسب بيعتمدها هنا فبيترحّل القيد ويدخل المخزن
+function DrawerEntriesCard({ shiftId, entries }: { shiftId: string; entries: ShiftDrawerEntry[] }) {
+  const allowed = useCan();
+  const canApprove = allowed(PERMISSION.SHIFTS_APPROVE_CASH_ENTRY);
+  const queryClient = useQueryClient();
+  const approve = useMutation({
+    mutationFn: (entryId: string) => apiRequest(`/shifts/${shiftId}/cash-drawer-entries/${entryId}/approve`, { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["shifts", "reconciliation", shiftId] }),
+  });
+  const pending = entries.filter((entry) => entry.status !== "approved").length;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          مصروفات ومشتريات من الدرج
+          {pending > 0 && <Badge tone="warning" className="ms-2">{pending} مستنية اعتماد</Badge>}
+        </CardTitle>
+      </CardHeader>
+      <CardBody className="p-0">
+        {approve.error && <p className="px-4 pt-3 text-sm font-medium text-red-700">{errorMessage(approve.error)}</p>}
+        <Table>
+          <THead>
+            <TR><TH>الوقت</TH><TH>النوع</TH><TH>البيان</TH><TH>المبلغ</TH><TH>الحالة</TH></TR>
+          </THead>
+          <TBody>
+            {entries.map((entry) => (
+              <TR key={entry.id}>
+                <TD>{new Date(entry.createdAt).toLocaleTimeString("ar-EG")}</TD>
+                <TD>{entry.entryType === "EXPENSE" ? "مصروف" : "مشتريات"}</TD>
+                <TD>
+                  {entry.vendorName || entry.label}
+                  {entry.invoiceNumber ? ` — فاتورة #${entry.invoiceNumber}` : ""}
+                  {entry.notes ? ` — ${entry.notes}` : ""}
+                  {(entry.lines ?? []).length > 0 && (
+                    <ul className="mt-1 text-xs text-slate-500">
+                      {(entry.lines ?? []).map((line, i) => (
+                        <li key={i}>{line.description} — {line.quantity}{line.unit ? ` ${line.unit}` : ""} × {formatMoney(line.unitPrice)} = {formatMoney(line.lineTotal)}</li>
+                      ))}
+                    </ul>
+                  )}
+                </TD>
+                <TD>{formatMoney(entry.amount)}</TD>
+                <TD>
+                  {entry.status === "approved" ? (
+                    <Badge tone="success">اتعتمد</Badge>
+                  ) : canApprove ? (
+                    <Button onClick={() => approve.mutate(entry.id)} disabled={approve.isPending}>اعتماد</Button>
+                  ) : (
+                    <Badge tone="warning">مسودة</Badge>
+                  )}
+                </TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+      </CardBody>
+    </Card>
   );
 }
 

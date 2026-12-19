@@ -44,6 +44,7 @@ export class PosSettingsRepository implements PosSettingsRepositoryPort {
       sms_confirmations_enabled: settings.smsConfirmationsEnabled,
       sms_rating_requests_enabled: settings.smsRatingRequestsEnabled,
       online_ordering_enabled: settings.onlineOrderingEnabled,
+      dine_in_enabled: settings.dineInEnabled,
       loyalty_points_per_egp: settings.loyaltyPointsPerEgp,
       updated_by: settings.updatedBy,
     };
@@ -64,6 +65,7 @@ export class PosSettingsRepository implements PosSettingsRepositoryPort {
       smsConfirmationsEnabled: Boolean(row.sms_confirmations_enabled),
       smsRatingRequestsEnabled: Boolean(row.sms_rating_requests_enabled),
       onlineOrderingEnabled: Boolean(row.online_ordering_enabled),
+      dineInEnabled: Boolean(row.dine_in_enabled),
       loyaltyPointsPerEgp: Number(row.loyalty_points_per_egp ?? 0.1),
       updatedBy: row.updated_by,
       updatedAt: row.updated_at,

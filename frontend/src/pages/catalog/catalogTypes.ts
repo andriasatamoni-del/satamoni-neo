@@ -26,6 +26,8 @@ export interface MenuItem {
   isActive: boolean;
   awaitingRecipe?: boolean;
   hasRecipe?: boolean;
+  addonCategoryIds?: string[];
+  addonSizeLabel?: string | null;
   variants: MenuItemVariant[];
 }
 

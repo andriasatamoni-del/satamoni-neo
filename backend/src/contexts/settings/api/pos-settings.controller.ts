@@ -26,6 +26,13 @@ export class PosSettingsController {
     return toPublic(await this.getSettings.execute());
   }
 
+  // أنواع الطلب المتاحة في شاشة الكاشير - أي مستخدم مسجّل دخول (الكاشير مش لازم يكون معاه صلاحية الإعدادات)
+  @Get("order-types")
+  async orderTypes() {
+    const settings = await this.getSettings.execute();
+    return { dineInEnabled: settings.dineInEnabled };
+  }
+
   @Patch()
   @RequirePermission(PERMISSION.POS_SETTINGS_MANAGE)
   async update(@Body() dto: UpdatePosSettingsDto, @Req() req: Request & { user: AuthenticatedUser }) {
@@ -44,6 +51,7 @@ function toPublic(settings: PosSettings) {
     smsConfirmationsEnabled: settings.smsConfirmationsEnabled,
     smsRatingRequestsEnabled: settings.smsRatingRequestsEnabled,
     onlineOrderingEnabled: settings.onlineOrderingEnabled,
+    dineInEnabled: settings.dineInEnabled,
     loyaltyPointsPerEgp: settings.loyaltyPointsPerEgp,
     updatedBy: settings.updatedBy,
     updatedAt: settings.updatedAt,

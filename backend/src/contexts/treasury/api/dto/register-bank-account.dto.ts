@@ -13,4 +13,6 @@ export class RegisterBankAccountDto {
   @IsOptional() @IsString() bankBranchName?: string;
   @IsOptional() @IsString() notes?: string;
   @IsOptional() @IsUUID() branchId?: string;
+
+  @IsOptional() @IsUUID() companyId?: string;
 }

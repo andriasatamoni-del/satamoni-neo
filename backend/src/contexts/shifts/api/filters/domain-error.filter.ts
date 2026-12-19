@@ -1,7 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter } from "@nestjs/common";
 import type { Response } from "express";
 import { DomainError } from "../../../../shared/domain/domain-error";
-import { ShiftNotFoundError } from "../../domain/errors";
+import { CashDrawerEntryNotFoundError, ShiftNotFoundError } from "../../domain/errors";
 import { recordDenied } from "../../../../shared/audit/audit-denial";
 
 @Catch(DomainError)
@@ -14,7 +14,7 @@ export class ShiftsDomainErrorFilter implements ExceptionFilter {
       res.status(exception.httpStatus).json({ error: exception.message });
       return;
     }
-    const status = exception instanceof ShiftNotFoundError ? 404 : 400;
+    const status = exception instanceof ShiftNotFoundError || exception instanceof CashDrawerEntryNotFoundError ? 404 : 400;
     res.status(status).json({ error: exception.message });
   }
 }

@@ -6,7 +6,7 @@ import { resolveImageUrl } from "../../shared/api/images";
 import { StorefrontShell, useStorefrontCustomer } from "./StorefrontShell";
 import { ItemDialog } from "./ItemDialog";
 import { CheckoutPanel } from "./CheckoutPanel";
-import type { StorefrontCombo, StorefrontItem, StorefrontMenu } from "./types";
+import type { StorefrontCombo, StorefrontItem, StorefrontMenu, StorefrontMenuGroup } from "./types";
 import { egpPerPoint, money } from "./types";
 import { loadCart, saveCart, type CartLine } from "./storefrontStorage";
 
@@ -26,6 +26,7 @@ export function StorefrontPage() {
   };
   const [selected, setSelected] = useState<StorefrontItem | null>(null);
   const [activeCategory, setActiveCategory] = useState<string>("all");
+  const [menuGroup, setMenuGroup] = useState<StorefrontMenuGroup>("regular");
   const [search, setSearch] = useState("");
   const [added, setAdded] = useState<string | null>(null);
 
@@ -48,17 +49,26 @@ export function StorefrontPage() {
     return () => clearTimeout(t);
   }, [added]);
 
-  const bestSellers = useMemo(() => menu?.categories.flatMap((c) => c.items).filter((i) => i.isBest) ?? [], [menu]);
+  const hasFasting = useMemo(() => menu?.categories.some((c) => c.menuGroup === "fasting") ?? false, [menu]);
+  const groupCategories = useMemo(
+    () => menu?.categories.filter((c) => (c.menuGroup ?? "regular") === (hasFasting ? menuGroup : "regular")) ?? [],
+    [menu, menuGroup, hasFasting]
+  );
+  const categoryOfItem = useMemo(
+    () => new Map(menu?.categories.flatMap((c) => c.items.map((i) => [i.id, c.id] as const)) ?? []),
+    [menu]
+  );
+  const bestSellers = useMemo(() => groupCategories.flatMap((c) => c.items).filter((i) => i.isBest), [groupCategories]);
   const exclusives = menu?.combos.filter((c) => c.onlineOnly) ?? [];
   const regularCombos = menu?.combos.filter((c) => !c.onlineOnly) ?? [];
   const visibleCategories = useMemo(() => {
     if (!menu) return [];
     const term = search.trim().toLowerCase();
-    return menu.categories
+    return groupCategories
       .filter((c) => activeCategory === "all" || (c.id ?? "none") === activeCategory)
       .map((c) => ({ ...c, items: term ? c.items.filter((i) => i.name.toLowerCase().includes(term)) : c.items }))
       .filter((c) => c.items.length > 0);
-  }, [menu, activeCategory, search]);
+  }, [menu, groupCategories, activeCategory, search]);
 
   function addLine(line: Omit<CartLine, "key">) {
     const addonsKey = line.addons
@@ -155,8 +165,29 @@ export function StorefrontPage() {
             placeholder="دوّر على صنف..."
             className="mb-3 w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm shadow-sm focus:border-brand-500 focus:outline-none"
           />
+          {hasFasting && (
+            <div className="mb-3 grid grid-cols-2 gap-2 rounded-xl bg-white p-1 shadow-sm" data-testid="menu-group-switch">
+              {(
+                [
+                  { value: "regular", label: "المنيو العادي" },
+                  { value: "fasting", label: "المنيو الصيامي" },
+                ] as const
+              ).map((g) => (
+                <button
+                  key={g.value}
+                  onClick={() => {
+                    setMenuGroup(g.value);
+                    setActiveCategory("all");
+                  }}
+                  className={`rounded-lg py-2 text-sm font-bold ${menuGroup === g.value ? "bg-brand-600 text-white" : "text-slate-600"}`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="sticky top-[57px] z-20 -mx-4 mb-4 flex gap-2 overflow-x-auto bg-slate-50/95 px-4 py-2">
-            {[{ id: "all", name: "الكل" }, ...menu.categories.map((c) => ({ id: c.id ?? "none", name: c.name }))].map((c) => (
+            {[{ id: "all", name: "الكل" }, ...groupCategories.map((c) => ({ id: c.id ?? "none", name: c.name }))].map((c) => (
               <button
                 key={c.id}
                 onClick={() => setActiveCategory(c.id)}
@@ -228,6 +259,7 @@ export function StorefrontPage() {
       {selected && (
         <ItemDialog
           item={selected}
+          categoryId={categoryOfItem.get(selected.id)}
           addons={menu.addons}
           onClose={() => setSelected(null)}
           onAdd={(line) => {

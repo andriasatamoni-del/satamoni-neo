@@ -23,7 +23,7 @@ export class GetStorefrontMenuHandler {
     return {
       orderingEnabled: settings.onlineOrderingEnabled,
       paymentMethods: [{ key: "cash", label: "كاش عند الاستلام" }],
-      branches,
+      branches: branches.map((b) => ({ ...b, supportsDineIn: b.supportsDineIn && settings.dineInEnabled })),
       categories,
       addons,
       combos,

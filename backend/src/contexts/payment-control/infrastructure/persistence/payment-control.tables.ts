@@ -89,7 +89,7 @@ export const paymentMethods = pgTable("payment_methods", {
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
 }, (table) => [
   check("payment_methods_kind_check", sql`kind = ANY (ARRAY['cash'::text, 'card_or_wallet'::text, 'credit'::text])`),
-  check("payment_methods_settlement_channel_check", sql`settlement_channel = ANY (ARRAY['visa_pos'::text, 'instapay'::text, 'orange_cash'::text, 'vodafone_cash'::text])`),
+  check("payment_methods_settlement_channel_check", sql`settlement_channel = ANY (ARRAY['visa_pos'::text, 'instapay'::text, 'orange_cash'::text])`),
 ]);
 
 export const paymentAdjustmentRequests = pgTable("payment_adjustment_requests", {

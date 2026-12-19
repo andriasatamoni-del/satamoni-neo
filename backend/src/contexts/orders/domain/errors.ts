@@ -38,6 +38,12 @@ export class OrderAlreadyFinalizedError extends ConflictDomainError {
   }
 }
 
+export class CancellationReasonRequiredError extends DomainError {
+  constructor() {
+    super("اكتب سبب الإلغاء");
+  }
+}
+
 export class OrderCancelledError extends ConflictDomainError {
   constructor() {
     super("الطلب ده اتلغى - مينفعش تتابع تحضيره في المطبخ");
@@ -131,5 +137,17 @@ export class CustomerNotFoundForOrderError extends DomainError {
 export class DeliveryAddressRequiredError extends DomainError {
   constructor() {
     super("اختار عنوان التوصيل للعميل");
+  }
+}
+
+export class DeliveryAreaNotFoundForOrderError extends DomainError {
+  constructor() {
+    super("منطقة التوصيل دي مش موجودة أو متوقفة");
+  }
+}
+
+export class OrderAlreadyInKitchenError extends ConflictDomainError {
+  constructor() {
+    super("المطبخ جهّز الأوردر ده خلاص، مينفعش يتعدّل. كلّم المحاسب لو محتاج تلغيه");
   }
 }

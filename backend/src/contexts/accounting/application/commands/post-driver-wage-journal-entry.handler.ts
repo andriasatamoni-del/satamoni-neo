@@ -5,13 +5,8 @@ import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../domain/por
 import { JournalEntry } from "../../domain/journal-entry.aggregate";
 import type { DriverAttendanceShiftClosedEvent } from "../../../delivery/domain/events/driver-attendance-shift-closed.event";
 import { AccountingPostingService } from "../services/accounting-posting.service";
+import { POSTING_ROLE } from "../../domain/posting-role";
 
-// أجر + بونص السائق بيتدفع كاش على طول وقت قفل الشيفت (مش عن طريق pipeline مراجعة مصروفات منفصل زي
-// الريبو القديم expenses.status='SUBMITTED' - مفيش Expense context لسه في المشروع ده، تبسيط متعمّد).
-// كود 6900 "مصروفات تشغيل أخرى" مُعاد استخدامه (نفس فلسفة كل الـhandlers التانية - أكواد حقيقية من
-// دليل الحسابات، مفيش كود مخصص لأجور السائقين لسه في الشجرة الافتراضية)
-const CASH_ACCOUNT_CODE = "1100";
-const OTHER_OPERATING_EXPENSE_ACCOUNT_CODE = "6900";
 
 @Injectable()
 export class PostDriverWageJournalEntryHandler {
@@ -26,12 +21,13 @@ export class PostDriverWageJournalEntryHandler {
   async handle(event: DriverAttendanceShiftClosedEvent): Promise<void> {
     if (event.totalPay <= 0) return;
 
-    const acc = await this.posting.requireAccounts([OTHER_OPERATING_EXPENSE_ACCOUNT_CODE, CASH_ACCOUNT_CODE], "driver_attendance_shift", event.shiftId);
+    const acc = await this.posting.requireAccounts([POSTING_ROLE.OTHER_OPERATING_EXPENSE, POSTING_ROLE.CASH], { branchId: event.branchId }, "driver_attendance_shift", event.shiftId);
     if (!acc) return;
-    const expenseAccount = acc[OTHER_OPERATING_EXPENSE_ACCOUNT_CODE];
-    const cashAccount = acc[CASH_ACCOUNT_CODE];
+    const expenseAccount = acc[POSTING_ROLE.OTHER_OPERATING_EXPENSE];
+    const cashAccount = acc[POSTING_ROLE.CASH];
 
     const entry = JournalEntry.register({
+      companyId: acc.companyId,
       sourceType: "driver_attendance_shift",
       sourceId: event.shiftId,
       branchId: event.branchId,

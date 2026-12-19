@@ -189,9 +189,10 @@ export function HrPayrollPage() {
             .map((l) => ({
               employeeId: l.employeeId,
               grossPay: Number(l.grossPay),
-              advances: Number(l.advances) || 0,
-              penalties: Number(l.penalties) || 0,
-              bonuses: Number(l.bonuses) || 0,
+              // خانة فاضية = تتحسب تلقائي من السلف والجزاءات المسجّلة للشهر
+              ...(l.advances.trim() !== "" ? { advances: Number(l.advances) } : {}),
+              ...(l.penalties.trim() !== "" ? { penalties: Number(l.penalties) } : {}),
+              ...(l.bonuses.trim() !== "" ? { bonuses: Number(l.bonuses) } : {}),
             })),
         },
       }),

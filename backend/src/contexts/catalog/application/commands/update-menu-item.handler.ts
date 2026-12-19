@@ -12,6 +12,8 @@ export interface UpdateMenuItemCommand {
   imageUrl?: string | null;
   isBest?: boolean;
   isActive?: boolean;
+  addonCategoryIds?: string[];
+  addonSizeLabel?: string | null;
 }
 
 @Injectable()
@@ -31,6 +33,8 @@ export class UpdateMenuItemHandler {
       description: command.description,
       imageUrl: command.imageUrl,
       isBest: command.isBest,
+      addonCategoryIds: command.addonCategoryIds,
+      addonSizeLabel: command.addonSizeLabel,
     });
     if (command.isActive === true && !item.isActive) item.activate(await this.recipeStatus.hasRecipe(item));
     if (command.isActive === false && (item.isActive || item.awaitingRecipe)) item.deactivate();

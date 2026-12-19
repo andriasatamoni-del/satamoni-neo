@@ -1,5 +1,6 @@
-import { pgTable, text, timestamp, check, uuid, integer, numeric, foreignKey, uniqueIndex, index, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, check, uuid, integer, numeric, jsonb, foreignKey, uniqueIndex, index, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { CashDrawerEntryLine } from "../../domain/cash-drawer-entry.aggregate";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
 import { users } from "../../../identity-access/infrastructure/persistence/identity-access.tables";
 import { payrollAdjustments } from "../../../hr-payroll/infrastructure/persistence/hr-payroll.tables";
@@ -14,8 +15,15 @@ export const cashDrawerEntries = pgTable("cash_drawer_entries", {
   amount: numeric().notNull().$type<number>(),
   label: text().notNull(),
   notes: text(),
+  lines: jsonb().$type<CashDrawerEntryLine[]>().default([]).notNull(),
+  vendor_name: text(),
+  invoice_number: text(),
   created_by: uuid().notNull(),
   created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  status: text().default("draft").notNull(),
+  approved_by: uuid(),
+  approved_at: timestamp({ withTimezone: true, mode: "date" }),
+  updated_at: timestamp({ withTimezone: true, mode: "date" }),
 }, (table) => [
   index("idx_cash_drawer_entries_branch_user_time").using("btree", table.branch_id.asc().nullsLast(), table.user_id.asc().nullsLast(), table.created_at.asc().nullsLast()),
   index("idx_cash_drawer_entries_shift").using("btree", table.shift_id.asc().nullsLast()),

@@ -46,7 +46,8 @@ export class PlaceOnlineOrderHandler {
     const previous = await this.orders.findByClientRequestId(command.clientRequestId);
     if (previous) return this.result(previous, customer);
 
-    if (!(await this.settings.execute()).onlineOrderingEnabled) throw new OnlineOrderingClosedError();
+    const settings = await this.settings.execute();
+    if (!settings.onlineOrderingEnabled) throw new OnlineOrderingClosedError();
     if (customer.isBlocked) throw new CustomerBlockedForOnlineOrderError();
     if (customer.missingProfileFields.length > 0) throw new IncompleteCustomerProfileError();
 
@@ -57,7 +58,7 @@ export class PlaceOnlineOrderHandler {
     if (command.orderType === "delivery" && !address) throw new InvalidOnlineOrderError("اختار عنوان التوصيل من عناوينك");
 
     const normalized = normalizeOnlineOrder({
-      branch: { id: branch.id, supportsDineIn: branch.supportsDineIn },
+      branch: { id: branch.id, supportsDineIn: branch.supportsDineIn && settings.dineInEnabled },
       orderType: command.orderType,
       customerName: customer.name,
       customerPhone: customer.phone,

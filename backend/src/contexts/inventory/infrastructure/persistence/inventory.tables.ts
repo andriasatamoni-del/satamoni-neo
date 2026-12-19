@@ -1,4 +1,4 @@
-import { pgTable, pgSequence, text, timestamp, unique, check, uuid, integer, numeric, foreignKey, uniqueIndex, index, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, pgSequence, text, timestamp, unique, check, uuid, integer, numeric, foreignKey, uniqueIndex, index, primaryKey, boolean } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { localDate } from "../../../../shared/database/columns";
 import { branches } from "../../../branches/infrastructure/persistence/branches.tables";
@@ -295,4 +295,89 @@ export const branchStockThresholds = pgTable("branch_stock_thresholds", {
       name: "branch_stock_thresholds_updated_by_fkey"
     }),
   primaryKey({ columns: [table.branch_id, table.inventory_item_id], name: "branch_stock_thresholds_pkey"}),
+]);
+
+export const openingBalances = pgTable("opening_balances", {
+  id: uuid().primaryKey().notNull(),
+  branch_id: uuid().notNull(),
+  balance_date: localDate().notNull(),
+  status: text().default('DRAFT').notNull(),
+  notes: text(),
+  total_value: numeric().default('0').notNull().$type<number>(),
+  created_by: uuid(),
+  created_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updated_at: timestamp({ withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  posted_by: uuid(),
+  posted_at: timestamp({ withTimezone: true, mode: "date" }),
+  reversed_by: uuid(),
+  reversed_at: timestamp({ withTimezone: true, mode: "date" }),
+  reversal_reason: text(),
+}, (table) => [
+  index("idx_opening_balances_branch_status").using("btree", table.branch_id.asc().nullsLast(), table.status.asc().nullsLast()),
+  foreignKey({
+      columns: [table.branch_id],
+      foreignColumns: [branches.id],
+      name: "opening_balances_branch_id_fkey"
+    }),
+  foreignKey({
+      columns: [table.created_by],
+      foreignColumns: [users.id],
+      name: "opening_balances_created_by_fkey"
+    }),
+  foreignKey({
+      columns: [table.posted_by],
+      foreignColumns: [users.id],
+      name: "opening_balances_posted_by_fkey"
+    }),
+  foreignKey({
+      columns: [table.reversed_by],
+      foreignColumns: [users.id],
+      name: "opening_balances_reversed_by_fkey"
+    }),
+  check("opening_balances_status_check", sql`status = ANY (ARRAY['DRAFT'::text, 'POSTED'::text, 'REVERSED'::text])`),
+  check("opening_balances_total_value_check", sql`total_value >= (0)::numeric`),
+]);
+
+export const openingBalanceLines = pgTable("opening_balance_lines", {
+  id: uuid().primaryKey().notNull(),
+  opening_balance_id: uuid().notNull(),
+  branch_id: uuid().notNull(),
+  inventory_item_id: uuid().notNull(),
+  quantity: numeric().notNull().$type<number>(),
+  unit_cost: numeric().notNull().$type<number>(),
+  total_value: numeric().notNull().$type<number>(),
+  is_effective: boolean().default(false).notNull(),
+  movement_id: uuid(),
+  reversal_movement_id: uuid(),
+}, (table) => [
+  index("idx_opening_balance_lines_document").using("btree", table.opening_balance_id.asc().nullsLast()),
+  unique("opening_balance_lines_document_item_key").on(table.opening_balance_id, table.inventory_item_id),
+  uniqueIndex("uq_opening_balance_lines_effective_item").using("btree", table.branch_id.asc().nullsLast(), table.inventory_item_id.asc().nullsLast()).where(sql`is_effective`),
+  foreignKey({
+      columns: [table.opening_balance_id],
+      foreignColumns: [openingBalances.id],
+      name: "opening_balance_lines_opening_balance_id_fkey"
+    }).onDelete("cascade"),
+  foreignKey({
+      columns: [table.branch_id],
+      foreignColumns: [branches.id],
+      name: "opening_balance_lines_branch_id_fkey"
+    }),
+  foreignKey({
+      columns: [table.inventory_item_id],
+      foreignColumns: [inventoryItems.id],
+      name: "opening_balance_lines_inventory_item_id_fkey"
+    }),
+  foreignKey({
+      columns: [table.movement_id],
+      foreignColumns: [stockMovements.id],
+      name: "opening_balance_lines_movement_id_fkey"
+    }),
+  foreignKey({
+      columns: [table.reversal_movement_id],
+      foreignColumns: [stockMovements.id],
+      name: "opening_balance_lines_reversal_movement_id_fkey"
+    }),
+  check("opening_balance_lines_quantity_check", sql`quantity >= (0)::numeric`),
+  check("opening_balance_lines_unit_cost_check", sql`unit_cost >= (0)::numeric`),
 ]);

@@ -21,11 +21,12 @@ interface PosSettings {
   smsConfirmationsEnabled: boolean;
   smsRatingRequestsEnabled: boolean;
   onlineOrderingEnabled: boolean;
+  dineInEnabled: boolean;
   updatedBy: string | null;
   updatedAt: string;
 }
 
-type ToggleKey = "whatsappBotEnabled" | "smsConfirmationsEnabled" | "smsRatingRequestsEnabled" | "onlineOrderingEnabled";
+type ToggleKey = "whatsappBotEnabled" | "smsConfirmationsEnabled" | "smsRatingRequestsEnabled" | "onlineOrderingEnabled" | "dineInEnabled";
 
 interface OrderNotificationsLog {
   gatewayConfigured: boolean;
@@ -37,6 +38,11 @@ interface OrderNotificationsLog {
 }
 
 const TOGGLES: { key: ToggleKey; label: string; hint: string }[] = [
+  {
+    key: "dineInEnabled",
+    label: "طلبات الصالة",
+    hint: "لما تكون مقفولة، زرار «صالة» بيختفي من شاشة الكاشير وبيفضل تيك أواي ودليفري بس. افتحها لما يبقى فيه صالة في الفروع.",
+  },
   {
     key: "onlineOrderingEnabled",
     label: "موقع الطلب أونلاين",
@@ -107,6 +113,7 @@ export function PosSettingsPage() {
     smsConfirmationsEnabled: false,
     smsRatingRequestsEnabled: false,
     onlineOrderingEnabled: false,
+    dineInEnabled: false,
   });
   const [notificationsPage, setNotificationsPage] = useState(1);
   const notificationsOffset = (notificationsPage - 1) * DEFAULT_PAGE_SIZE;
@@ -128,6 +135,7 @@ export function PosSettingsPage() {
         smsConfirmationsEnabled: settingsQuery.data.smsConfirmationsEnabled,
         smsRatingRequestsEnabled: settingsQuery.data.smsRatingRequestsEnabled,
         onlineOrderingEnabled: settingsQuery.data.onlineOrderingEnabled,
+        dineInEnabled: settingsQuery.data.dineInEnabled,
       });
     }
   }, [settingsQuery.data]);

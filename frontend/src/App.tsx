@@ -15,7 +15,9 @@ import { CatalogPage } from "./pages/catalog/CatalogPage";
 import { ProductionPage } from "./pages/ProductionPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
 import { OrdersPage } from "./pages/OrdersPage";
+import { CallCenterPage } from "./pages/CallCenterPage";
 import { KdsPage } from "./pages/KdsPage";
+import { OrderTrackingPage } from "./pages/order-tracking/OrderTrackingPage";
 import { DeliveryPage } from "./pages/DeliveryPage";
 import { AccountingPage } from "./pages/AccountingPage";
 import { PaymentControlPage } from "./pages/PaymentControlPage";
@@ -45,6 +47,8 @@ const STAFF_PAGES: Record<StaffPath, ComponentType> = {
   "/": HomePage,
   "/me": MyProfilePage,
   "/orders": OrdersPage,
+  "/order-tracking": OrderTrackingPage,
+  "/callcenter": CallCenterPage,
   "/kds": KdsPage,
   "/crm": CrmPage,
   "/customers": CustomersPage,

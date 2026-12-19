@@ -11,6 +11,7 @@ export interface BranchProps {
   isCentralKitchen: boolean;
   supportsDineIn: boolean;
   legacyBranchId: number | null;
+  companyId: string | null;
 }
 
 export class Branch {
@@ -29,6 +30,7 @@ export class Branch {
     isCentralKitchen?: boolean;
     supportsDineIn?: boolean;
     legacyBranchId?: number | null;
+    companyId?: string | null;
   }): Branch {
     const name = input.name.trim();
     if (!name) throw new BranchNameRequiredError();
@@ -43,6 +45,7 @@ export class Branch {
       isCentralKitchen: !!input.isCentralKitchen,
       supportsDineIn: input.supportsDineIn ?? true,
       legacyBranchId: input.legacyBranchId ?? null,
+      companyId: input.companyId ?? null,
     });
   }
 
@@ -71,4 +74,5 @@ export class Branch {
   get isCentralKitchen(): boolean { return this.props.isCentralKitchen; }
   get supportsDineIn(): boolean { return this.props.supportsDineIn; }
   get legacyBranchId(): number | null { return this.props.legacyBranchId; }
+  get companyId(): string | null { return this.props.companyId; }
 }

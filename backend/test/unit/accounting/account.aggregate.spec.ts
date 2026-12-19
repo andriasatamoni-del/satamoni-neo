@@ -42,3 +42,14 @@ describe("Account aggregate", () => {
     });
   });
 });
+
+describe("Account guide and profile edits", () => {
+  test("register trims the guide and editProfile changes only what it is given", () => {
+    const account = Account.register({ code: "6.1.1", name: "الأجور", accountType: "EXPENSE", description: "  مرتبات  ", example: " " });
+    expect(account.description).toBe("مرتبات");
+    expect(account.example).toBeNull();
+    account.editProfile({ increasesWhen: "نصرف المرتبات", nameEn: "Wages" });
+    expect(account).toMatchObject({ name: "الأجور", description: "مرتبات", increasesWhen: "نصرف المرتبات", nameEn: "Wages", code: "6.1.1" });
+    expect(() => account.editProfile({ name: "  " })).toThrow();
+  });
+});

@@ -9,6 +9,7 @@ export interface RegisterSupplierCommand {
   email?: string | null;
   address?: string | null;
   paymentTerms?: string | null;
+  companyId?: string | null;
 }
 
 @Injectable()

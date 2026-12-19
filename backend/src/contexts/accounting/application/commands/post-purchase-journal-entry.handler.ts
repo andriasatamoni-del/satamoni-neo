@@ -4,14 +4,9 @@ import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../domain/por
 import { JournalEntry } from "../../domain/journal-entry.aggregate";
 import type { PurchaseConfirmedEvent } from "../../../purchases/domain/events/purchase-confirmed.event";
 import { AccountingPostingService } from "../services/accounting-posting.service";
+import { POSTING_ROLE } from "../../domain/posting-role";
 
-const INVENTORY_ACCOUNT_CODE = "1400";
-const CASH_ACCOUNT_CODE = "1100";
 
-// المشترى الطارئ (PO-less) دايمًا نقدي محاسبيًا بغض النظر عن أي مورد مرتبط بيه - راجع تعليق
-// purchase.aggregate.ts. مختلف عمدًا عن PostGoodsReceiptApJournalEntryHandler اللي بيرحّل على حساب
-// دائن (2100) - المشترى ده مسار تاني تمامًا، نفس فصل الريبو القديم بين routes/purchases.js
-// وroutes/goods-receipts.js بالحرف
 @Injectable()
 export class PostPurchaseJournalEntryHandler {
   private readonly logger = new Logger(PostPurchaseJournalEntryHandler.name);
@@ -25,12 +20,13 @@ export class PostPurchaseJournalEntryHandler {
   async handle(event: PurchaseConfirmedEvent): Promise<void> {
     if (event.totalValue <= 0) return;
 
-    const acc = await this.posting.requireAccounts([INVENTORY_ACCOUNT_CODE, CASH_ACCOUNT_CODE], "purchase", event.purchaseId);
+    const acc = await this.posting.requireAccounts([POSTING_ROLE.INVENTORY, POSTING_ROLE.CASH], { branchId: event.branchId }, "purchase", event.purchaseId);
     if (!acc) return;
-    const inventoryAccount = acc[INVENTORY_ACCOUNT_CODE];
-    const cashAccount = acc[CASH_ACCOUNT_CODE];
+    const inventoryAccount = acc[POSTING_ROLE.INVENTORY];
+    const cashAccount = acc[POSTING_ROLE.CASH];
 
     const entry = JournalEntry.register({
+      companyId: acc.companyId,
       sourceType: "purchase",
       sourceId: event.purchaseId,
       branchId: event.branchId,

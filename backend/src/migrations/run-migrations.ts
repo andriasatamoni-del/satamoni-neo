@@ -6,21 +6,13 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { pgSslOption } from "../shared/database/pg-ssl";
+import { seedCompanyCharts } from "../contexts/companies/infrastructure/seed/company-charts.seed";
 
-// قاعدة بيانات Render (خصوصًا Free plan) ممكن تاخد شوية وقت لسه بتتجهز أول ما الـblueprint يتعمل
-// (أول deploy) أو لسه صاحية من sleep - من غير timeout واضح على الـPool، محاولة الاتصال كانت بتعلّق
-// من غير أي رسالة خطأ لحد ما Render نفسه بيقفل الـdeploy كله بعد دقايق طويلة (port scan timeout) -
-// ده اللي حصل فعليًا وسبب فشل deploy. الحل: timeout قصير لكل محاولة اتصال + إعادة محاولة محدودة مع
-// تأخير، عشان لو قاعدة البيانات لسه بتتجهز نستنى شوية بدل ما نفشل فورًا أو نعلّق للأبد
 const CONNECT_RETRY_ATTEMPTS = 10;
 const CONNECT_RETRY_DELAY_MS = 5000;
 
-// Migrations are Drizzle SQL files in backend/drizzle (forward-only; there is no "down").
 export const MIGRATIONS_FOLDER = path.join(__dirname, "../../drizzle");
 
-// The schema used to be migrated by Kysely (src/migrations/files, 001..058). The first Drizzle migration
-// (0000_baseline) is exactly that schema, so a database the Kysely migrator brought to 058 adopts the baseline as
-// already applied instead of running it.
 export const LAST_KYSELY_MIGRATION = "058_menu_category_archive_and_layout";
 
 function sleep(ms: number): Promise<void> {
@@ -47,12 +39,8 @@ async function waitForDatabase(connectionString: string): Promise<void> {
   }
 }
 
-// Held for the whole run (adoption, order check, migrate): Render runs `migrate` on every instance start, and two
-// overlapping starts must not apply the same pending migration twice. Drizzle's migrate() takes no lock of its own.
 const MIGRATION_LOCK_KEY = "satamoni-neo:migrations";
 
-// Returns true when it recorded the baseline as applied on a database the Kysely migrator had already built.
-// The caller holds the migration lock.
 async function adoptKyselyDatabase(client: PoolClient, migrationsFolder: string): Promise<boolean> {
   try {
     await client.query("BEGIN");
@@ -70,7 +58,6 @@ async function adoptKyselyDatabase(client: PoolClient, migrationsFolder: string)
           `Bring it to ${LAST_KYSELY_MIGRATION} with the last Kysely release before switching to the Drizzle migrations.`
       );
     }
-    // Same bookkeeping table Drizzle's migrator creates.
     await client.query("CREATE SCHEMA IF NOT EXISTS drizzle");
     await client.query(
       "CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)"
@@ -93,10 +80,6 @@ async function adoptKyselyDatabase(client: PoolClient, migrationsFolder: string)
   }
 }
 
-// Drizzle applies a migration only when its timestamp is newer than the newest one already applied. A migration that
-// lands out of order (two branches generated one each, the newer deployed first) would be skipped without an error,
-// so refuse that instead: a journal whose timestamps do not increase, or a migration older than the newest applied one
-// that was never applied.
 async function assertMigrationOrder(client: PoolClient, migrationsFolder: string): Promise<void> {
   const files = readMigrationFiles({ migrationsFolder });
   const tags = journalTags(migrationsFolder);
@@ -130,8 +113,19 @@ function journalTags(migrationsFolder: string): string[] {
   return journal.entries.map((e) => e.tag);
 }
 
-// Adopts a Kysely-built database, checks the migration order and applies the pending migrations, all under one
-// session-level advisory lock on a single connection. Returns whether the database was adopted.
+async function seedCompanyChartsIfPresent(client: PoolClient): Promise<void> {
+  const { rows } = await client.query<{ present: boolean }>("SELECT to_regclass('public.companies') IS NOT NULL AS present");
+  if (!rows[0].present) return;
+  try {
+    await client.query("BEGIN");
+    await seedCompanyCharts(drizzle(client));
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  }
+}
+
 export async function migrateDatabase(pool: Pool, migrationsFolder = MIGRATIONS_FOLDER): Promise<{ adopted: boolean }> {
   const client = await pool.connect();
   try {
@@ -140,6 +134,7 @@ export async function migrateDatabase(pool: Pool, migrationsFolder = MIGRATIONS_
       const adopted = await adoptKyselyDatabase(client, migrationsFolder);
       await assertMigrationOrder(client, migrationsFolder);
       await migrate(drizzle(client), { migrationsFolder });
+      if (migrationsFolder === MIGRATIONS_FOLDER) await seedCompanyChartsIfPresent(client);
       return { adopted };
     } finally {
       await client.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [MIGRATION_LOCK_KEY]).catch(() => undefined);
@@ -161,8 +156,6 @@ export async function runMigrations(connectionString: string, migrationsFolder =
   }
 }
 
-// backend/.env is loaded only when this file runs as the migration CLI. Importing it (the restore drill does) must not
-// load .env: the drill takes its target from the real environment only (scripts/backup/restore-target-guard.ts).
 async function main() {
   loadEnv();
   if (process.argv[2] === "down") {

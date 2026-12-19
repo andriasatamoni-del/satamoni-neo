@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "../../shared/api/client";
 import { Button } from "../../shared/ui/Button";
 import { Card, CardBody, CardHeader, CardTitle } from "../../shared/ui/Card";
 import { Field, Input, Select } from "../../shared/ui/Field";
@@ -19,6 +20,7 @@ export function CartPanel({
   branchSelected,
   isSubmitting,
   error,
+  submitLabel = "تسجيل الطلب",
 }: {
   cart: Cart;
   draft: OrderDraft;
@@ -27,6 +29,7 @@ export function CartPanel({
   branchSelected: boolean;
   isSubmitting: boolean;
   error: string | null;
+  submitLabel?: string;
 }) {
   const customerProblem = missingCustomerDetails(draft);
   return (
@@ -68,7 +71,7 @@ export function CartPanel({
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{error}</p>}
 
         <Button type="submit" className="w-full" disabled={isSubmitting || cart.lines.length === 0 || !branchSelected || !!customerProblem}>
-          {isSubmitting ? "بيتسجّل..." : "تسجيل الطلب"}
+          {isSubmitting ? "بيتسجّل..." : submitLabel}
         </Button>
         {!branchSelected && <p className="text-center text-xs text-amber-600">اختار الفرع الأول</p>}
         {branchSelected && customerProblem && <p className="text-center text-xs text-amber-600">{customerProblem}</p>}
@@ -79,10 +82,17 @@ export function CartPanel({
 
 function OrderDetailsFields({ draft, onChange }: { draft: OrderDraft; onChange: (patch: Partial<OrderDraft>) => void }) {
   const { orderType } = draft;
+  const orderTypes = useQuery({
+    queryKey: ["pos-order-types"],
+    queryFn: () => apiRequest<{ dineInEnabled: boolean }>("/pos-settings/order-types"),
+    staleTime: 60_000,
+  });
+  const dineInEnabled = orderTypes.data?.dineInEnabled ?? false;
+  const shownTypes = ORDER_TYPES.filter((t) => t.value !== "dinein" || dineInEnabled || orderType === "dinein");
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {ORDER_TYPES.map((t) => (
+        {shownTypes.map((t) => (
           <PillButton key={t.value} active={orderType === t.value} onClick={() => onChange({ orderType: t.value })} className="px-4 text-sm">
             {t.label}
           </PillButton>
@@ -99,7 +109,7 @@ function OrderDetailsFields({ draft, onChange }: { draft: OrderDraft; onChange: 
   );
 }
 
-function CartLineRow({
+export function CartLineRow({
   line,
   selected,
   onSelect,

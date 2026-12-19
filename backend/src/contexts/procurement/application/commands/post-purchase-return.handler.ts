@@ -10,6 +10,8 @@ import {
   type StockMovementRepositoryPort,
 } from "../../../inventory/domain/ports/stock-movement-repository.port";
 import { StockMovement } from "../../../inventory/domain/stock-movement.aggregate";
+import { AccountingPostingService } from "../../../accounting/application/services/accounting-posting.service";
+import { POSTING_ROLE } from "../../../accounting/domain/posting-role";
 import { RegisterJournalEntryHandler } from "../../../accounting/application/commands/register-journal-entry.handler";
 import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../../accounting/domain/ports/account-repository.port";
 
@@ -18,12 +20,7 @@ export interface PostPurchaseReturnCommand {
   postedBy?: string | null;
 }
 
-const INVENTORY_ACCOUNT_CODE = "1400";
-const ACCOUNTS_PAYABLE_ACCOUNT_CODE = "2100";
 
-// عكس بالظبط لـConfirmGoodsReceiptHandler: نفس حركة المخزون (بس بالسالب، movementType مختلف) ونفس
-// قيد المحاسبة (بس مقلوب: DR AP / CR المخزون بدل العكس) - البضاعة خرجت فعليًا للمورد، فسياسة الرصيد
-// السالب هنا زي الريبو القديم بالظبط: allowNegativeBalance دايمًا true، مفيش اعتماد منفصل مطلوب
 @Injectable()
 export class PostPurchaseReturnHandler {
   private readonly logger = new Logger(PostPurchaseReturnHandler.name);
@@ -32,7 +29,8 @@ export class PostPurchaseReturnHandler {
     @Inject(PURCHASE_RETURN_REPOSITORY) private readonly returns: PurchaseReturnRepositoryPort,
     @Inject(STOCK_MOVEMENT_REPOSITORY) private readonly movements: StockMovementRepositoryPort,
     @Inject(ACCOUNT_REPOSITORY) private readonly accounts: AccountRepositoryPort,
-    private readonly registerJournalEntry: RegisterJournalEntryHandler
+    private readonly registerJournalEntry: RegisterJournalEntryHandler,
+    private readonly posting: AccountingPostingService
   ) {}
 
   async execute(command: PostPurchaseReturnCommand): Promise<PurchaseReturn> {
@@ -58,8 +56,8 @@ export class PostPurchaseReturnHandler {
 
     const totalCost = purchaseReturn.lines.reduce((sum, l) => sum + (l.lineValue ?? 0), 0);
     if (purchaseReturn.supplierId && totalCost > 0) {
-      const inventoryAccount = await this.accounts.findByCode(INVENTORY_ACCOUNT_CODE);
-      const apAccount = await this.accounts.findByCode(ACCOUNTS_PAYABLE_ACCOUNT_CODE);
+      const inventoryAccount = await this.posting.resolveAccount(POSTING_ROLE.INVENTORY, { branchId: purchaseReturn.branchId });
+      const apAccount = await this.posting.resolveAccount(POSTING_ROLE.SUPPLIER_PAYABLE, { branchId: purchaseReturn.branchId });
       if (!inventoryAccount || !apAccount) {
         this.logger.warn(`تخطّي ترحيل قيد مرتجع المشتريات ${purchaseReturn.id} - دليل الحسابات لسه مش معدّ`);
       } else {

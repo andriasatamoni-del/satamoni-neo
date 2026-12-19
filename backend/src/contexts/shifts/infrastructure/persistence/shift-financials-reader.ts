@@ -13,7 +13,7 @@ export class ShiftFinancialsReader implements ShiftFinancialsReaderPort {
 
   async computeFinancials(input: { branchId: string; userId: string; fromTs: Date; toTs: Date }): Promise<ShiftFinancials> {
     const rows = await this.db
-      .select({ order_id: orders.id, total: orders.total, method_kind: payments.method_kind })
+      .select({ order_id: orders.id, total: orders.total, source: orders.source, method_kind: payments.method_kind })
       .from(orders)
       .leftJoin(payments, eq(payments.order_id, orders.id))
       .where(
@@ -31,8 +31,10 @@ export class ShiftFinancialsReader implements ShiftFinancialsReaderPort {
     let otherSales = 0;
     for (const row of rows) {
       const total = Number(row.total);
-      if (row.method_kind === "cash") cashSales += total;
-      else if (row.method_kind === "card_or_wallet") cardSales += total;
+      // طلب من غير طريقة دفع (ومش طلبات) بيتقيّد كاش في الخزنة - لازم يتحسب في الدرج بنفس الطريقة
+      const kind = row.method_kind ?? (row.source === "talabat" ? null : "cash");
+      if (kind === "cash") cashSales += total;
+      else if (kind === "card_or_wallet") cardSales += total;
       else otherSales += total;
     }
 

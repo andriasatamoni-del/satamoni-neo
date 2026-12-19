@@ -110,6 +110,7 @@ export class OrderPrintDataBuilder {
       paymentMethodLabel: paymentMethod?.name ?? null,
       subtotal: order.subtotal,
       discount: order.discount,
+      deliveryFee: order.deliveryFee,
       total: order.total,
       tableNumber: order.tableNumber,
       customerName: order.customerName,

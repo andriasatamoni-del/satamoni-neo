@@ -13,7 +13,11 @@ import {
   DeliveryAddressRequiredError,
   TalabatPriceMissingForOrderError,
   InvalidOrderItemError,
+  DeliveryAreaNotFoundForOrderError,
+  OrderNotFoundError,
+  OrderAlreadyInKitchenError,
 } from "../../domain/errors";
+import { DELIVERY_AREA_REPOSITORY, type DeliveryAreaRepositoryPort } from "../../../branches/domain/ports/delivery-area-repository.port";
 import { CUSTOMER_REPOSITORY, type CustomerRepositoryPort } from "../../../customers/domain/ports/customer-repository.port";
 import { MENU_ITEM_REPOSITORY, type MenuItemRepositoryPort } from "../../../catalog/domain/ports/menu-item-repository.port";
 import { RECIPE_REPOSITORY, type RecipeRepositoryPort } from "../../../catalog/domain/ports/recipe-repository.port";
@@ -31,6 +35,7 @@ import { EventBusService } from "../../../../shared/events/event-bus.service";
 import { OrderRegisteredEvent } from "../../domain/events/order-registered.event";
 import { TransactionService } from "../../../../shared/database/transaction-context";
 import { InsufficientStockError } from "../../../inventory/domain/errors";
+import { CancelOrderHandler } from "./cancel-order.handler";
 
 export interface RegisterOrderCommand {
   branchId: string;
@@ -55,7 +60,13 @@ export interface RegisterOrderCommand {
   clientRequestId?: string | null;
   source?: OrderSource;
   customerNotes?: string | null;
+  deliveryAreaId?: string | null;
+  deliveryFee?: number;
+  expectedDeliveryAt?: Date | null;
+  replacesOrderId?: string | null;
 }
+
+export const ORDER_EDIT_CANCELLATION_REASON = "تعديل أوردر";
 
 @Injectable()
 export class RegisterOrderHandler {
@@ -67,8 +78,10 @@ export class RegisterOrderHandler {
     @Inject(INVENTORY_ITEM_REPOSITORY) private readonly inventoryItems: InventoryItemRepositoryPort,
     @Inject(STOCK_MOVEMENT_REPOSITORY) private readonly movements: StockMovementRepositoryPort,
     @Inject(CUSTOMER_REPOSITORY) private readonly customers: CustomerRepositoryPort,
+    @Inject(DELIVERY_AREA_REPOSITORY) private readonly deliveryAreas: DeliveryAreaRepositoryPort,
     private readonly eventBus: EventBusService,
-    private readonly tx: TransactionService
+    private readonly tx: TransactionService,
+    private readonly cancelOrder: CancelOrderHandler
   ) {}
 
   async execute(command: RegisterOrderCommand): Promise<Order> {
@@ -80,6 +93,23 @@ export class RegisterOrderHandler {
       await this.tx.advisoryLock(`order-client-request:${command.clientRequestId}`);
       const existing = await this.orders.findByClientRequestId(command.clientRequestId);
       if (existing) return existing;
+    }
+
+    // تعديل أوردر = إلغاء القديم (مسار الإلغاء العادي: مخزون + قيد عكسي) وتسجيل الجديد بنفس الرقم. لو التسجيل
+    // الجديد وقع (مخزون/صنف موقوف) الـ transaction كلها بترجع والقديم بيفضل زي ما هو.
+    let carriedOrderNumber: number | null = null;
+    let carriedDeliveryFee: number | undefined;
+    if (command.replacesOrderId) {
+      const replaced = await this.orders.findById(command.replacesOrderId);
+      if (!replaced || replaced.branchId !== command.branchId) throw new OrderNotFoundError();
+      // التعديل مسموح بس قبل ما المطبخ يخلّص الأوردر (جاهز)، والمعدّل بيظهر بالأحمر علشان القديم ميتحضّرش مرتين
+      if (replaced.status === "preparing" && replaced.kitchenStatus === "READY") throw new OrderAlreadyInKitchenError();
+      carriedOrderNumber = replaced.orderNumber;
+      // التعديل بيحافظ على رسوم التوصيل اللي اتحسبت للأوردر الأصلي (من غير ما يحتاج صلاحية تعديل الرسوم)
+      if (replaced.orderType === "delivery") carriedDeliveryFee = replaced.deliveryFee;
+      // الأوردر المعدّل بيفضل من نفس المصدر (كول سنتر/موقع/طلبات) حتى لو الكاشير هو اللي عدّله
+      if (!command.source) command = { ...command, source: replaced.source };
+      await this.cancelOrder.execute({ orderId: replaced.id, reason: ORDER_EDIT_CANCELLATION_REASON, cancelledBy: command.createdBy ?? null });
     }
 
     const resolvedItems: OrderLineInput[] = [];
@@ -167,7 +197,10 @@ export class RegisterOrderHandler {
     }
 
     const customerContact = await this.resolveCustomerContact(command);
-    const order = Order.register({ ...command, ...customerContact, items: resolvedItems });
+    const delivery = await this.resolveDelivery({ ...command, deliveryFee: command.deliveryFee ?? carriedDeliveryFee });
+    const order = Order.register({ ...command, ...customerContact, ...delivery, items: resolvedItems });
+    if (carriedOrderNumber !== null) order.assignOrderNumber(carriedOrderNumber);
+    if (command.replacesOrderId) order.markAsEditOf(command.replacesOrderId);
     await this.orders.save(order);
 
     let costOfGoodsSold = 0;
@@ -227,6 +260,14 @@ export class RegisterOrderHandler {
 
   private priceFor(variant: { price: number; talabatPrice: number }, source: OrderSource | undefined): number {
     return source === "talabat" ? variant.talabatPrice : variant.price;
+  }
+
+  private async resolveDelivery(command: RegisterOrderCommand): Promise<{ deliveryAreaId: string | null; deliveryFee: number }> {
+    if (command.orderType !== "delivery") return { deliveryAreaId: null, deliveryFee: 0 };
+    if (!command.deliveryAreaId) return { deliveryAreaId: null, deliveryFee: command.deliveryFee ?? 0 };
+    const area = await this.deliveryAreas.findById(command.deliveryAreaId);
+    if (!area || !area.isActive) throw new DeliveryAreaNotFoundForOrderError();
+    return { deliveryAreaId: area.id, deliveryFee: command.deliveryFee ?? area.deliveryFee };
   }
 
   private async resolveCustomerContact(command: RegisterOrderCommand) {

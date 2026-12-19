@@ -5,12 +5,8 @@ import { ACCOUNT_REPOSITORY, type AccountRepositoryPort } from "../../domain/por
 import { JournalEntry } from "../../domain/journal-entry.aggregate";
 import type { StocktakeCommittedEvent } from "../../../inventory/domain/events/stocktake-committed.event";
 import { AccountingPostingService } from "../services/accounting-posting.service";
+import { POSTING_ROLE } from "../../domain/posting-role";
 
-// نفس فلسفة post-goods-receipt-ap-journal-entry.handler.ts - أكواد حقيقية من دليل الحسابات (1400
-// المخزون). قيد مستقل لكل سطر (مش قيد مجمّع للجلسة كلها) - نفس الريبو القديم بالظبط، عشان كل سطر يحمل
-// مرجعه الخاص (sourceId = حركة المخزون بتاعته). زيادة الجرد (الفعلي أكتر من النظام) بتزوّد المخزون
-// وتقفل كإيراد/تخفيض مصروف (دائن حساب التحميل)؛ عجز الجرد بيقلّل المخزون ويترحّل كمصروف (مدين حساب التحميل)
-const INVENTORY_ACCOUNT_CODE = "1400";
 
 @Injectable()
 export class PostStocktakeVarianceJournalEntryHandler {
@@ -24,9 +20,11 @@ export class PostStocktakeVarianceJournalEntryHandler {
 
   async handle(event: StocktakeCommittedEvent): Promise<void> {
     const chargeCodes = [...new Set(event.lines.map((l) => l.chargeAccountCode))];
-    const acc = await this.posting.requireAccounts([INVENTORY_ACCOUNT_CODE, ...chargeCodes], "stock_count", event.stocktakeId);
+    const roles = await this.posting.requireAccounts([POSTING_ROLE.INVENTORY], { branchId: event.branchId }, "stock_count", event.stocktakeId);
+    if (!roles) return;
+    const acc = await this.posting.requireAccountCodes(chargeCodes, { companyId: roles.companyId }, "stock_count", event.stocktakeId);
     if (!acc) return;
-    const inventoryAccount = acc[INVENTORY_ACCOUNT_CODE];
+    const inventoryAccount = roles[POSTING_ROLE.INVENTORY];
 
     for (const line of event.lines) {
       const chargeAccount = acc[line.chargeAccountCode];
@@ -34,6 +32,7 @@ export class PostStocktakeVarianceJournalEntryHandler {
       const amount = Math.round(Math.abs(line.varianceValue) * 100) / 100;
       const isIncrease = line.varianceQuantity > 0;
       const entry = JournalEntry.register({
+        companyId: roles.companyId,
         sourceType: "stock_count",
         sourceId: line.inventoryMovementId,
         branchId: event.branchId,

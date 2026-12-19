@@ -56,5 +56,6 @@ function toPublicBranch(branch: Branch) {
     lng: branch.lng,
     isCentralKitchen: branch.isCentralKitchen,
     supportsDineIn: branch.supportsDineIn,
+    companyId: branch.companyId,
   };
 }

@@ -20,14 +20,31 @@ export interface ShiftPreview {
 
 export type CashEntryType = "EXPENSE" | "PURCHASE";
 
+export interface CashDrawerEntryLine {
+  description: string;
+  inventoryItemId: string | null;
+  unit: string | null;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
 export interface CashDrawerEntry {
   id: string;
   entryType: CashEntryType;
   amount: number;
   label: string;
   notes: string | null;
+  vendorName?: string | null;
+  invoiceNumber?: string | null;
+  lines?: CashDrawerEntryLine[];
   createdAt: string;
+  // مسودة لحد ما المحاسب يعتمد (القيد ودخول المخزن بيحصلوا وقت الاعتماد)
+  status?: "draft" | "approved";
+  approvedAt?: string | null;
 }
+
+export interface PurchasableItem { id: string; name: string; unit: string; unitCost: number | null; }
 
 export const VARIANCE_LABELS: Record<string, string> = {
   NONE: "بدون فرق", PENDING_REVIEW: "محتاج مراجعة", APPROVED: "اتعتمد", ACKNOWLEDGED: "اتّقر",

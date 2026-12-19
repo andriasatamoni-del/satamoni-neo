@@ -57,6 +57,7 @@ import type { SupplierPayment } from "../domain/supplier-payment.aggregate";
 import type { PurchaseRequest } from "../domain/purchase-request.aggregate";
 import type { PurchaseReturn } from "../domain/purchase-return.aggregate";
 import { PERMISSION } from "../../identity-access/domain/permission";
+import { CompanyScopeService } from "../../companies/application/company-scope.service";
 import { ListSupplierInvoicesQueryDto, ListSupplierPaymentsQueryDto, ListPurchaseRequestsQueryDto, ListPurchaseReturnsQueryDto } from "./dto/list-procurement-lists-query.dto";
 
 @Controller("procurement")
@@ -94,19 +95,21 @@ export class ProcurementController {
     private readonly cancelPurchaseReturn: CancelPurchaseReturnHandler,
     private readonly listPurchaseReturns: ListPurchaseReturnsHandler,
     private readonly getPurchaseReturn: GetPurchaseReturnHandler,
-    private readonly getPurchaseOrderReceiptProgress: GetPurchaseOrderReceiptProgressHandler
+    private readonly getPurchaseOrderReceiptProgress: GetPurchaseOrderReceiptProgressHandler,
+    private readonly companyScope: CompanyScopeService
   ) {}
 
   @Get("suppliers")
   @RequirePermission(PERMISSION.PROCUREMENT_SUPPLIERS_VIEW, PERMISSION.PROCUREMENT_SUPPLIERS_MANAGE)
-  async suppliers() {
-    return (await this.listSuppliers.execute()).map(toPublicSupplier);
+  async suppliers(@Query("companyId") companyId: string | undefined, @Req() req: Request & { user: AuthenticatedUser }) {
+    return (await this.listSuppliers.execute(await this.companyScope.filterFor(req.user, companyId))).map(toPublicSupplier);
   }
 
   @Post("suppliers")
   @RequirePermission(PERMISSION.PROCUREMENT_SUPPLIERS_MANAGE)
-  async createSupplier(@Body() dto: RegisterSupplierDto) {
-    return toPublicSupplier(await this.registerSupplier.execute(dto));
+  async createSupplier(@Body() dto: RegisterSupplierDto, @Req() req: Request & { user: AuthenticatedUser }) {
+    const companyId = await this.companyScope.requireOne(req.user, dto.companyId);
+    return toPublicSupplier(await this.registerSupplier.execute({ ...dto, companyId }));
   }
 
   @BranchScoped()
@@ -390,6 +393,7 @@ function toPublicSupplier(supplier: Supplier) {
     phone: supplier.phone,
     email: supplier.email,
     status: supplier.status,
+    companyId: supplier.companyId,
   };
 }
 

@@ -54,3 +54,9 @@ export class BankNameRequiredError extends DomainError {
     super("لازم اسم البنك");
   }
 }
+
+export class CrossCompanyTransferError extends DomainError {
+  constructor() {
+    super("مينفعش تحويل مباشر بين خزائن شركتين مختلفتين - ده محتاج قيد بين الشركات");
+  }
+}

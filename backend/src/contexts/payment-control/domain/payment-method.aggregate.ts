@@ -4,7 +4,7 @@ import { PaymentMethodNameRequiredError, UnknownPaymentMethodKindError, UnknownS
 export const PAYMENT_METHOD_KINDS = ["cash", "card_or_wallet", "credit"] as const;
 export type PaymentMethodKind = (typeof PAYMENT_METHOD_KINDS)[number];
 
-export const SETTLEMENT_CHANNELS = ["visa_pos", "instapay", "orange_cash", "vodafone_cash"] as const;
+export const SETTLEMENT_CHANNELS = ["visa_pos", "instapay", "orange_cash"] as const;
 export type SettlementChannel = (typeof SETTLEMENT_CHANNELS)[number];
 
 export interface PaymentMethodProps {

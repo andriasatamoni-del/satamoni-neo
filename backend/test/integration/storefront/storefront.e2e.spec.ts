@@ -222,7 +222,7 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
     const pizza = category.items.find((i: { id: string }) => i.id === itemId);
     expect(pizza).toMatchObject({ description: "بالجبنة", isBest: true, imageUrl: "/media/images/pizza" });
     expect(pizza.modifiers).toBeUndefined();
-    expect(res.body.addons).toEqual(expect.arrayContaining([{ variantId: addonVariantId, name: "جبنة زيادة-موقع-جست", imageUrl: null, price: 15 }]));
+    expect(res.body.addons).toEqual(expect.arrayContaining([{ variantId: addonVariantId, name: "جبنة زيادة-موقع-جست", imageUrl: null, price: 15, categoryIds: [], sizeLabel: null }]));
     expect(res.body.categories.flatMap((c: { items: { id: string }[] }) => c.items.map((i) => i.id))).not.toContain(addonId);
 
     const ours = res.body.combos.filter((c: { id: string }) => [comboId, exclusiveComboId].includes(c.id));
@@ -257,8 +257,11 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
       customerPhone: phone,
       addressDetails: "المعادي - شارع 9 - عمارة 12 - الدور 3 - شقة 5 - علامة مميزة: بوابة خضرا - تليفون تاني: 01155550001",
       customerNotes: "من غير بصل",
-      paymentMethodId: cashMethodId,
+      paymentMethodId: expect.any(String),
     });
+    // أي طريقة دفع كاش فعّالة (المايجريشن 0048 بيضيف "كاش" افتراضي جنب اللي الاختبار بيعمله)
+    const [chosenMethod] = await app.get<Database>(DATABASE).select({ kind: paymentMethods.kind }).from(paymentMethods).where(eq(paymentMethods.id, staffOrder.paymentMethodId));
+    expect(chosenMethod.kind).toBe("cash");
     const board = await request(server()).get(`/orders/kitchen-board?branchId=${branchId}`).set(staff());
     expect(board.body.map((o: { id: string }) => o.id)).toContain(orderId);
 
@@ -318,7 +321,7 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
     );
     expect(tracked.body.customerNotes).toContain("🎁 مكافأة نقاط: بيتزا صغيرة هدية");
 
-    const cancel = await request(server()).patch(`/orders/${res.body.orderId}/cancel`).set(staff());
+    const cancel = await request(server()).patch(`/orders/${res.body.orderId}/cancel`).set(staff()).send({ reason: "العميل لغى الطلب" });
     expect(cancel.status).toBe(200);
     expect(await balance()).toBe(38);
     const history = (await request(server()).get("/loyalty/me").set(customer())).body.history;
@@ -357,6 +360,12 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
   test("صالة بترابيزة (QR)، ورقم محظور 403", async () => {
     const noDineIn = await place(order({ orderType: "dinein", tableNumber: "3", addressId: undefined }));
     expect(noDineIn.status).toBe(400);
+    await setSettings({ dineInEnabled: false });
+    const dineInOff = await place(order({ branchId: dineInBranchId, orderType: "dinein", tableNumber: "3", addressId: undefined, items: [{ variantId: smallId, quantity: 1 }] }));
+    expect(dineInOff.status).toBe(400);
+    const menu = await request(server()).get("/storefront/menu");
+    expect(menu.body.branches.find((b: { id: string }) => b.id === dineInBranchId).supportsDineIn).toBe(false);
+    await setSettings({ dineInEnabled: true });
     const dinein = await place(order({ branchId: dineInBranchId, orderType: "dinein", tableNumber: "3", addressId: undefined, items: [{ variantId: smallId, quantity: 1 }] }));
     expect(dinein.status).toBe(201);
 
@@ -390,7 +399,7 @@ describe("Storefront - موقع الطلب أونلاين (e2e)", () => {
   });
 
   test("إعدادات النظام: التقفيل بيوقف الطلبات تاني", async () => {
-    await setSettings({ onlineOrderingEnabled: false });
+    await setSettings({ onlineOrderingEnabled: false, dineInEnabled: false });
     expect((await place(order())).status).toBe(503);
   });
 });
